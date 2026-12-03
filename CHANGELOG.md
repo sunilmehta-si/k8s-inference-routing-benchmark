@@ -4,6 +4,12 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-03
+
+Security fixes and newer pins. The render server is vLLM v0.34.0 for its security fixes, the router's Envoy is v1.40.2
+and the simulator llm-d-inference-sim v1.2.0, each checked by a cluster run. Dependabot waits 14 days, and `irb
+versions` reports the newest stable release and names an earlier one that is ready when the newest is not.
+
 ### Security
 - The render server is vLLM v0.34.0 (was v0.32.0), taken before its 14 days (published 16 Nov) for its security fixes,
   among them a ReDoS in the sanitizer of validation errors (vllm#52120), which an HTTP request reaches. The render
