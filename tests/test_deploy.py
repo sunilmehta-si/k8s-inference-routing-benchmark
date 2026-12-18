@@ -357,6 +357,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("${{ github.event_name }}", flow["concurrency"]["group"])
         self.assertEqual(flow["concurrency"]["cancel-in-progress"], "${{ github.event_name != 'workflow_dispatch' }}")
 
+    def test_pull_requests_build_the_load_client_image_and_generate_the_pinned_trace_in_it(self):
+        steps = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["client-image"]["steps"]
+        script = "\n".join(step.get("run", "") for step in steps)
+        self.assertIn('--build-arg "PYTHON_IMAGE=${PYTHON_IMAGE}"', script)       # the base scripts/cluster-up.sh uses
+        self.assertIn("trace generate workloads/chat-rag-mix.yaml", script)
+        self.assertIn('"chat-rag-mix": "sha256:', script)                     # compared with the pinned fingerprint
+        self.assertIn('"chat-rag-mix": "sha256:', (ROOT / "tests/test_reproducible.py").read_text())
+
     def test_workflows_run_bash_with_pipefail_and_read_only_tokens(self):
         flows = sorted((ROOT / ".github/workflows").glob("*.yml"))
         self.assertTrue(flows)
