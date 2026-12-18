@@ -357,6 +357,31 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("${{ github.event_name }}", flow["concurrency"]["group"])
         self.assertEqual(flow["concurrency"]["cancel-in-progress"], "${{ github.event_name != 'workflow_dispatch' }}")
 
+    def test_pull_requests_build_the_load_client_image_and_generate_the_pinned_trace_in_it(self):
+        steps = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["client-image"]["steps"]
+        script = "\n".join(step.get("run", "") for step in steps)
+        self.assertIn('--build-arg "PYTHON_IMAGE=${PYTHON_IMAGE}"', script)       # the base scripts/cluster-up.sh uses
+        self.assertIn("trace generate workloads/chat-rag-mix.yaml", script)
+        self.assertIn('"chat-rag-mix": "sha256:', script)                     # compared with the pinned fingerprint
+        self.assertIn('"chat-rag-mix": "sha256:', (ROOT / "tests/test_reproducible.py").read_text())
+
+    def test_the_load_client_image_installs_only_hash_locked_packages(self):
+        dockerfile = (ROOT / "Dockerfile").read_text()
+        self.assertIn("pip install --no-cache-dir --require-hashes --no-deps -r requirements-client.txt", dockerfile)
+        self.assertIn("pip install --no-cache-dir --no-deps --no-build-isolation .", dockerfile)
+        self.assertEqual(dockerfile.count("pip install"), 2)
+        lock = (ROOT / "requirements-client.txt").read_text()
+        pins = dict(re.findall(r"^([a-z0-9_-]+)==(\S+) ", lock, re.M))
+        self.assertEqual(set(pins), {"pyyaml", "setuptools"})
+        for name, block in re.findall(r"^([a-z0-9_-]+)==(.*?)(?=^[a-z]|\Z)", lock, re.M | re.S):
+            with self.subTest(pin=name):
+                self.assertRegex(block, r"--hash=sha256:[0-9a-f]{64}")
+        # what pyproject asks for, the lock gives
+        project = (ROOT / "pyproject.toml").read_text()
+        self.assertIn('dependencies = ["PyYAML>=6.0"]', project)
+        self.assertIn('requires = ["setuptools>=68"]', project)
+        self.assertGreaterEqual(tuple(map(int, pins["setuptools"].split("."))), (77,))      # license = "MIT" needs 77
+
     def test_workflows_run_bash_with_pipefail_and_read_only_tokens(self):
         flows = sorted((ROOT / ".github/workflows").glob("*.yml"))
         self.assertTrue(flows)

@@ -38,6 +38,32 @@ jobs:
       - run: pip install -e .
       - run: python -W error::SyntaxWarning -m unittest discover -s tests -t . -v
 
+  client-image:
+    # The load client's image is built only by the cluster workflow, which runs on main: a Dockerfile change used to
+    # meet its first build after the merge. Build it here and run what the cluster Job runs in it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the load client image on the pinned base
+        run: |
+          . deploy/versions.env
+          docker build -q --build-arg "PYTHON_IMAGE=${PYTHON_IMAGE}" -t irb-client:dev . >/dev/null
+      - name: Generate a trace in it, as the cluster Job does, as its non-root user
+        run: |
+          docker run --rm irb-client:dev --version
+          # the locked versions, and no other package than the locked ones, pip and irb itself
+          docker run --rm --entrypoint pip irb-client:dev list --format=freeze | grep -v '^pip==' | sort > "$RUNNER_TEMP/installed"
+          { grep -o '^[a-z0-9_-]*==[^ ]*' requirements-client.txt; echo "k8s-inference-routing-benchmark==$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' inference_routing_bench/__init__.py)"; } \
+            | sed 's/^pyyaml==/PyYAML==/' | sort > "$RUNNER_TEMP/locked"
+          diff "$RUNNER_TEMP/locked" "$RUNNER_TEMP/installed"
+          [ "$(docker run --rm --entrypoint id irb-client:dev -u)" = 10001 ]
+          docker run --rm --read-only --tmpfs /tmp irb-client:dev trace generate workloads/chat-rag-mix.yaml -o /tmp/t.jsonl
+          [ "$(docker run --rm irb-client:dev trace generate workloads/chat-rag-mix.yaml | sha256sum | cut -d' ' -f1)" \
+            = "$(grep -o '"chat-rag-mix": "sha256:[0-9a-f]*"' tests/test_reproducible.py | grep -o '[0-9a-f]\{64\}')" ]
+
   chart:
     # The router chart at the pinned commit, rendered with each scoring configuration: the values must still
     # match the chart, the images must be the pinned digests and the pool must fail closed.

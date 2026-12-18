@@ -3,9 +3,12 @@
 ARG PYTHON_IMAGE=docker.io/library/python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c
 FROM ${PYTHON_IMAGE}
 WORKDIR /app
+COPY requirements-client.txt ./
+RUN pip install --no-cache-dir --require-hashes --no-deps -r requirements-client.txt
 COPY pyproject.toml README.md LICENSE ./
 COPY inference_routing_bench ./inference_routing_bench
 COPY workloads ./workloads
-RUN pip install --no-cache-dir . && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin irb
+# Built with the locked setuptools and nothing fetched: no build isolation, no dependencies resolved.
+RUN pip install --no-cache-dir --no-deps --no-build-isolation . && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin irb
 USER 10001
 ENTRYPOINT ["irb"]

@@ -68,7 +68,8 @@ def load_spec(path: str | Path) -> dict:
             raise SpecError(f"{path}: missing '{key}'")
     if not isinstance(spec["duration_s"], (int, float)) or spec["duration_s"] <= 0:
         raise SpecError("duration_s must be a positive number of seconds")
-    Range.parse(spec["max_tokens"], "max_tokens")
+    if Range.parse(spec["max_tokens"], "max_tokens").low < 1:
+        raise SpecError("max_tokens must be at least 1: a trace may not ask for no output")
     if not isinstance(spec["tenants"], list) or not spec["tenants"]:
         raise SpecError("tenants must be a non-empty list")
     names = set()

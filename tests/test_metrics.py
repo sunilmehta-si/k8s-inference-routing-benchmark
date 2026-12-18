@@ -60,3 +60,11 @@ vllm:kv_cache_usage_perc{model_name="m"} NaN
         self.assertEqual(view["per_pod"]["sim-a"]["prefix_cache_hit_rate"], 0.9)
         self.assertEqual(view["balance"], round(1 / (2 * 0.75), 3))
         self.assertIsNone(promtext.cluster_view({"x": {}})["prefix_cache_hit_rate"])
+
+
+class LabelValueTests(unittest.TestCase):
+    def test_a_label_value_holding_a_brace_or_an_escaped_quote_still_counts(self):
+        text = ('vllm:request_success_total{finished_reason="stop",model_name="a}b"} 3\n'
+                'vllm:request_success_total{finished_reason="length",model_name="say \\"}\\" twice"} 4\n'
+                'vllm:request_success_total{finished_reason="abort",model_name="m"} 5\n')
+        self.assertEqual(promtext.parse(text), {"vllm:request_success_total": 12.0})

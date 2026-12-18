@@ -100,13 +100,22 @@ def _cmd_run(args) -> int:
     before = _scrape(args.scrape)
     print(f"irb: replaying {len(requests):,} requests against {args.url} as '{args.mode}'", file=sys.stderr)
     measured = client.run(args.url, args.model, requests, speedup=args.speedup, timeout=args.timeout, workers=args.workers)
-    pods = None
+    pods, pods_error = None, None
     if args.scrape:
-        after = _scrape(args.scrape)
-        pods = cluster_view({name: delta(before.get(name, {}), after[name]) for name in after})
+        # The replay is done and can't be repeated cheaply: a pod that went away or a scrape that timed out costs the
+        # pods' view of the run, not the run.
+        try:
+            after = _scrape(args.scrape)
+        except (OSError, ValueError) as exc:
+            pods_error = f"reading the pods' counters after the run failed: {exc}"
+            print(f"irb: {pods_error}; keeping the measurements without the pods' view", file=sys.stderr)
+        else:
+            pods = cluster_view({name: delta(before.get(name, {}), after[name]) for name in after})
     cluster = json.loads(Path(args.cluster).read_text()) if args.cluster else None
     run = results.build(args.mode, Path(args.trace).stem, fingerprint(args.trace), measured, pods, cluster,
                         args.ttft_slo_ms / 1000, args.description, args.repeat, speedup=args.speedup)
+    if pods_error:
+        run["pods_error"] = pods_error
     results.save(run, args.output)
     if args.raw:
         Path(args.raw).write_text("".join(json.dumps(r.to_dict()) + "\n" for r in measured))
@@ -115,7 +124,7 @@ def _cmd_run(args) -> int:
     print(f"irb: {s['ok']:,}/{s['requests']:,} ok, TTFT p50 {s['ttft_ms']['p50']} ms p95 {s['ttft_ms']['p95']} ms, "
           f"goodput {s['goodput']:.1%}" + (f", prefix-cache hits {hit:.1%}" if hit is not None else "")
           + ("" if s["client"]["kept_up"] else " (the client fell behind; latencies include its delay)"), file=sys.stderr)
-    return 0 if s["errors"] == 0 and s["client"]["kept_up"] else 1
+    return 0 if s["errors"] == 0 and s["client"]["kept_up"] and not pods_error else 1
 
 
 def _cmd_versions(args: argparse.Namespace) -> int:

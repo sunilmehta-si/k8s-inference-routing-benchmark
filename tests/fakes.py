@@ -13,6 +13,8 @@ class FakeLLM(BaseHTTPRequestHandler):
     cached_prefill_s = 0.005
     token_s = 0.002
     status = 200              # answer with this status instead of streaming
+    fail_after = None         # stream this many tokens, then an error event the way vLLM sends one
+    first_chunk = None        # send this raw data line before the tokens
     seen: set = set()
     bodies: list = []
     lock = threading.Lock()
@@ -36,7 +38,13 @@ class FakeLLM(BaseHTTPRequestHandler):
         self.end_headers()
         time.sleep(FakeLLM.cached_prefill_s if hit else FakeLLM.prefill_s)
         tokens = body["max_tokens"]
+        if FakeLLM.first_chunk is not None:
+            self.wfile.write(b"data: " + FakeLLM.first_chunk + b"\n\n")
         for i in range(tokens):
+            if FakeLLM.fail_after is not None and i == FakeLLM.fail_after:
+                error = {"error": {"message": "Internal server error", "type": "InternalServerError", "param": None, "code": 500}}
+                self.wfile.write(b"data: " + json.dumps(error).encode() + b"\n\ndata: [DONE]\n\n")
+                return
             chunk = {"choices": [{"index": 0, "delta": {"content": f"tok{i} "}}]}
             self.wfile.write(b"data: " + json.dumps(chunk).encode() + b"\n\n")
             self.wfile.flush()
@@ -71,7 +79,7 @@ class RoomyServer(ThreadingHTTPServer):
 
 
 def start() -> tuple[ThreadingHTTPServer, str]:
-    FakeLLM.seen, FakeLLM.bodies, FakeLLM.status = set(), [], 200
+    FakeLLM.seen, FakeLLM.bodies, FakeLLM.status, FakeLLM.fail_after, FakeLLM.first_chunk = set(), [], 200, None, None
     server = RoomyServer(("127.0.0.1", 0), FakeLLM)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, f"http://127.0.0.1:{server.server_port}"

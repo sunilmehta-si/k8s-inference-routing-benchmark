@@ -97,6 +97,15 @@ def _send(endpoint: _Endpoint, req: Request, model: str, start: float, scheduled
             if data == b"[DONE]":
                 break
             chunk = json.loads(data)
+            if not isinstance(chunk, dict):
+                raise ValueError(f"a stream chunk is not a JSON object: {data[:60].decode(errors='replace')}")
+            # vLLM reports a failure during generation inside the stream it already answered 200 to:
+            # data: {"error": {"message": ..., "type": ..., "code": ...}}, then [DONE].
+            if isinstance(chunk, dict) and chunk.get("error"):
+                err = chunk["error"]
+                message = err.get("message") if isinstance(err, dict) else err
+                result.error = f"the server failed the stream: {message}"[:300]
+                break
             for choice in chunk.get("choices") or []:
                 if (choice.get("delta") or {}).get("content"):
                     if result.ttft_s is None:
@@ -108,7 +117,7 @@ def _send(endpoint: _Endpoint, req: Request, model: str, start: float, scheduled
                 result.completion_tokens = usage.get("completion_tokens")
                 result.cached_tokens = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
         result.e2e_s = round(time.monotonic() - sent, 4)
-        if result.ttft_s is None:
+        if result.ttft_s is None and result.error is None:
             result.error = "the stream ended without a content token"
     except (OSError, http.client.HTTPException, ValueError, socket.timeout) as exc:
         result.status = 0 if result.status == 200 or not result.status else result.status
