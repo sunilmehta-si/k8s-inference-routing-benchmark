@@ -57,6 +57,7 @@ class GenerateTests(unittest.TestCase):
         cases = [
             ({"duration_s": 0}, "duration_s must be"),
             ({"max_tokens": [5, 1]}, "max_tokens must be"),
+            ({"max_tokens": [0, 4]}, "max_tokens must be at least 1"),      # generated, then refused by every reader
             ({"tenants": []}, "tenants must be a non-empty list"),
             ({"tenants": [{"name": "a"}]}, "needs at least one of"),
             ({"tenants": [{"name": "a", "single": {"per_minute": 1, "words": 5}}] * 2}, "unique name"),
