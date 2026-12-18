@@ -97,6 +97,8 @@ def _send(endpoint: _Endpoint, req: Request, model: str, start: float, scheduled
             if data == b"[DONE]":
                 break
             chunk = json.loads(data)
+            if not isinstance(chunk, dict):
+                raise ValueError(f"a stream chunk is not a JSON object: {data[:60].decode(errors='replace')}")
             # vLLM reports a failure during generation inside the stream it already answered 200 to:
             # data: {"error": {"message": ..., "type": ..., "code": ...}}, then [DONE].
             if isinstance(chunk, dict) and chunk.get("error"):

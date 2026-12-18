@@ -72,3 +72,9 @@ class ClientTests(unittest.TestCase):
         FakeLLM.fail_after = 0
         r = client.run(self.url, "m", [req("b", 0.0)], lead_s=0.05)[0]
         self.assertEqual(r.error, "the server failed the stream: Internal server error")
+
+    def test_a_malformed_chunk_fails_its_request_and_not_the_run(self):
+        FakeLLM.first_chunk = b"null"                            # valid JSON, not an object: .get() raised and ended the run
+        a, b = client.run(self.url, "m", [req("a", 0.0), req("b", 0.05)], lead_s=0.05)
+        self.assertEqual((a.status, b.status), (0, 0))
+        self.assertIn("not a JSON object: null", a.error)
