@@ -54,6 +54,11 @@ jobs:
       - name: Generate a trace in it, as the cluster Job does, as its non-root user
         run: |
           docker run --rm irb-client:dev --version
+          # the locked versions, and no other package than the locked ones, pip and irb itself
+          docker run --rm --entrypoint pip irb-client:dev list --format=freeze | grep -v '^pip==' | sort > "$RUNNER_TEMP/installed"
+          { grep -o '^[a-z0-9_-]*==[^ ]*' requirements-client.txt; echo "k8s-inference-routing-benchmark==$(grep -o '[0-9][0-9.]*' inference_routing_bench/__init__.py)"; } \
+            | sed 's/^pyyaml==/PyYAML==/' | sort > "$RUNNER_TEMP/locked"
+          diff "$RUNNER_TEMP/locked" "$RUNNER_TEMP/installed"
           [ "$(docker run --rm --entrypoint id irb-client:dev -u)" = 10001 ]
           docker run --rm --read-only --tmpfs /tmp irb-client:dev trace generate workloads/chat-rag-mix.yaml -o /tmp/t.jsonl
           [ "$(docker run --rm irb-client:dev trace generate workloads/chat-rag-mix.yaml | sha256sum | cut -d' ' -f1)" \
