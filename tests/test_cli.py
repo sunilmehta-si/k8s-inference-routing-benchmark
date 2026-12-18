@@ -4,8 +4,9 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
-from inference_routing_bench import __version__
+from inference_routing_bench import __version__, client
 from inference_routing_bench.cli import main
 from inference_routing_bench.results import ResultsError, load
 
@@ -123,6 +124,28 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("120 / 700", svg)
         self.assertIn("median of 3 runs per router", svg)
+
+    def test_a_pod_that_goes_away_after_the_replay_keeps_the_measurements(self):
+        pod, pod_url = start()
+        replay = client.run
+
+        def replay_then_lose_the_pod(*args, **kwargs):
+            measured = replay(*args, **kwargs)
+            pod.shutdown()
+            pod.server_close()
+            return measured
+
+        with mock.patch.object(client, "run", side_effect=replay_then_lose_the_pod):
+            code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x",
+                                  "--speedup", "8", "--scrape", f"pod-0={pod_url}/metrics", "--raw", str(self.d / "x.jsonl"),
+                                  "-o", str(self.d / "x.json")])
+        self.assertEqual(code, 1, err)                       # the pods' view is missing, so the run is not a clean one
+        self.assertIn("keeping the measurements", err)
+        run = load(self.d / "x.json")
+        self.assertEqual(run["summary"]["ok"], run["trace"]["requests"])
+        self.assertIsNone(run["pods"])
+        self.assertIn("after the run failed", run["pods_error"])
+        self.assertEqual(len((self.d / "x.jsonl").read_text().splitlines()), run["trace"]["requests"])
 
     def test_a_dead_endpoint_fails_the_run_and_bad_input_is_a_usage_error(self):
         code, _, err = quiet(["run", "--url", "http://127.0.0.1:9", "--model", "m", "--trace", str(self.trace), "--mode", "x",
