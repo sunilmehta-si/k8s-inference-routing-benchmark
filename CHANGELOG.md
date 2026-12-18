@@ -4,6 +4,25 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Security
+- The load client image installs PyYAML 6.0.5 (CVE-2026-142207, taken before its 14 days) and setuptools 84.2.1 from
+  the hash-locked `requirements-client.txt`, and builds the package with nothing fetched. Before, `pip install .`
+  took whatever was newest the day the image was built.
+
+### Fixed
+- A request whose stream carries vLLM's error event (`data: {"error": ...}` on a 200 answer) is an error. It counted as
+  answered when tokens came before the failure.
+- A stream chunk that is valid JSON but not an object fails its request. It raised out of the worker and ended the run.
+- A failed read of the pods' counters after the replay keeps the run: the result is saved with `pods: null` and the
+  reason in `pods_error`, and the command exits 1. Before, nothing was written.
+- Metric samples whose label values hold `}` or an escaped quote are counted. They were skipped.
+- A trace's `at` must be finite: `NaN` and `Infinity`, which JSON readers accept, are refused, as is `true` for `at` or
+  `max_tokens`. A workload whose `max_tokens` can be 0 is refused before a trace is written.
+
+### Added
+- CI builds the load client image on every pull request, checks it holds exactly the locked packages and runs as uid
+  10001, and generates `chat-rag-mix` in it against the pinned trace fingerprint.
+
 ## [0.7.0] - 2026-12-03
 
 Security fixes and newer pins. The render server is vLLM v0.34.0 for its security fixes, the router's Envoy is v1.40.2
