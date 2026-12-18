@@ -65,7 +65,9 @@ when it held in every run; say "seven of eight" when it did not.
 
 ## Bump a pinned release
 
-Everything the cluster runs is pinned in `deploy/versions.env`; `irb versions` (or `make versions`) says which pins
+Everything the cluster runs is pinned in `deploy/versions.env`, except the load client's Python packages, which
+`requirements-client.txt` locks by hash and Dependabot updates (to change it by hand, take every file's hash from
+PyPI, as the file does now; the `client-image` CI job fails on anything else in the image). `irb versions` (or `make versions`) says which pins
 have a newer release upstream and from which date it counts as adoptable (14 days after publication, so a withdrawn
 release is never measured). When the newest release is too new, it names the highest earlier one that is already old
 enough, and `--strict` fails on it. The router moves as one: `ROUTER_VERSION`, `ROUTER_COMMIT` and `EPP_IMAGE` change

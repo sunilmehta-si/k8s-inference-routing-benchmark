@@ -23,3 +23,9 @@ class DependabotTests(unittest.TestCase):
     def test_no_ecosystem_and_directory_is_listed_twice(self):
         pairs = [(u["package-ecosystem"], u["directory"]) for u in self.updates]
         self.assertEqual(len(pairs), len(set(pairs)))      # Dependabot rejects a configuration that repeats one
+
+    def test_the_load_client_lock_is_where_the_pip_updates_look(self):
+        # Dependabot's pip updater reads every requirements .txt in the directory it is given, not in subdirectories.
+        pip = [u["directory"] for u in self.updates if u["package-ecosystem"] == "pip"]
+        self.assertEqual(pip, ["/"])
+        self.assertTrue((ROOT / "requirements-client.txt").is_file())
