@@ -57,9 +57,11 @@ def _check(raw: dict, line: int) -> Request:
         raise TraceError(f"{where}: unknown field(s) {', '.join(sorted(unknown))}")
     if raw["kind"] not in KINDS:
         raise TraceError(f"{where}: kind must be one of {', '.join(KINDS)}, got {raw['kind']!r}")
-    if not isinstance(raw["at"], (int, float)) or raw["at"] < 0:
+    # json reads NaN and Infinity, and a bool is an int to Python: none of them is a time or a token count.
+    at = raw["at"]
+    if isinstance(at, bool) or not isinstance(at, (int, float)) or not math.isfinite(at) or at < 0:
         raise TraceError(f"{where}: 'at' must be a number of seconds >= 0")
-    if not isinstance(raw["max_tokens"], int) or raw["max_tokens"] < 1:
+    if isinstance(raw["max_tokens"], bool) or not isinstance(raw["max_tokens"], int) or raw["max_tokens"] < 1:
         raise TraceError(f"{where}: 'max_tokens' must be a positive integer")
     messages = raw["messages"]
     if not isinstance(messages, list) or not messages:

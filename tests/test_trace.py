@@ -40,7 +40,11 @@ class TraceFileTests(unittest.TestCase):
         cases = [
             ({**good, "kind": "batch"}, "kind must be one of"),
             ({**good, "at": -1}, "'at' must be"),
+            ({**good, "at": float("inf")}, "'at' must be"),          # the client slept forever, or raised OverflowError
+            ({**good, "at": float("nan")}, "'at' must be"),          # and NaN passed the arrival-order check too
+            ({**good, "at": True}, "'at' must be"),
             ({**good, "max_tokens": 0}, "'max_tokens'"),
+            ({**good, "max_tokens": True}, "'max_tokens'"),
             ({**good, "messages": [{"role": "assistant", "content": "x"}]}, "the last message must come from the user"),
             ({**good, "messages": [{"role": "tool", "content": "x"}]}, "every message needs a role"),
             ({**good, "shared_prefix_words": 99}, "shared_prefix_words must be between"),
