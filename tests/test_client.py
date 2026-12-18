@@ -61,3 +61,14 @@ class ClientTests(unittest.TestCase):
             client.run("ftp://x", "m", [req("a", 0.0)])
         with self.assertRaises(ValueError):
             client.run(self.url, "m", [req("a", 0.0)], speedup=0)
+
+    def test_an_error_the_server_sends_inside_the_stream_fails_the_request(self):
+        FakeLLM.fail_after = 2                                   # two tokens, then vLLM's error event on the 200 stream
+        r = client.run(self.url, "m", [req("a", 0.0)], lead_s=0.05)[0]
+        self.assertEqual((r.status, r.output_chunks), (200, 2))
+        self.assertIsNotNone(r.ttft_s)
+        self.assertFalse(r.ok)                                   # tokens came first, but the answer was cut off
+        self.assertEqual(r.error, "the server failed the stream: Internal server error")
+        FakeLLM.fail_after = 0
+        r = client.run(self.url, "m", [req("b", 0.0)], lead_s=0.05)[0]
+        self.assertEqual(r.error, "the server failed the stream: Internal server error")
