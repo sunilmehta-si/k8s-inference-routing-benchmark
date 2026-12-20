@@ -159,6 +159,24 @@ class CliTests(unittest.TestCase):
         code, _, err = quiet(["trace", "stats", str(self.d / "missing.jsonl")])
         self.assertEqual(code, 2)
 
+    def test_impossible_run_settings_are_refused_before_anything_is_sent(self):
+        base = ["run", "--url", "http://127.0.0.1:9", "--model", "m", "--trace", str(self.trace), "--mode", "x"]
+        for flag, value in (("--repeat", "0"), ("--speedup", "0"), ("--timeout", "0"), ("--ttft-slo-ms", "0"),
+                            ("--ttft-slo-ms", "nan"), ("--workers", "0")):
+            with self.subTest(flag=flag, value=value):
+                out = self.d / f"{flag[2:]}-{value}.json"
+                code, _, err = quiet(base + [flag, value, "-o", str(out)])
+                self.assertEqual(code, 2, err)
+                self.assertIn(flag + " must be", err)
+                self.assertFalse(out.exists())                       # refused before the replay, not after it
+
+    def test_the_raw_measurements_land_in_a_folder_that_did_not_exist(self):
+        raw = self.d / "new" / "dir" / "raw.jsonl"
+        code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x",
+                              "--speedup", "8", "--raw", str(raw), "-o", str(self.d / "x.json")])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(raw.read_text().splitlines()), load(self.d / "x.json")["trace"]["requests"])
+
     def test_committed_workloads_generate_through_the_cli(self):
         code, out, _ = quiet(["trace", "generate", str(ROOT / "workloads/smoke.yaml")])
         self.assertEqual(code, 0)

@@ -96,6 +96,13 @@ def _cmd_run(args) -> int:
     from . import client, results
     from .promtext import cluster_view, delta
     from .trace import fingerprint, load
+    # Checked before anything is scraped or sent: --timeout 0 made every socket non-blocking and failed every request,
+    # --ttft-slo-ms 0 gave a goodput of 0, and --repeat 0 wrote a result no dataset or run.sh accepts.
+    for flag, value, ok in (("--repeat", args.repeat, args.repeat >= 1), ("--speedup", args.speedup, args.speedup > 0),
+                            ("--timeout", args.timeout, args.timeout > 0), ("--ttft-slo-ms", args.ttft_slo_ms, args.ttft_slo_ms > 0),
+                            ("--workers", args.workers, args.workers >= 1)):
+        if not ok or value != value:                                   # value != value: NaN, which every comparison fails
+            raise ValueError(f"{flag} must be {'at least 1' if flag in ('--repeat', '--workers') else 'positive'}, got {value}")
     requests = load(args.trace)
     before = _scrape(args.scrape)
     print(f"irb: replaying {len(requests):,} requests against {args.url} as '{args.mode}'", file=sys.stderr)
@@ -118,6 +125,7 @@ def _cmd_run(args) -> int:
         run["pods_error"] = pods_error
     results.save(run, args.output)
     if args.raw:
+        Path(args.raw).parent.mkdir(parents=True, exist_ok=True)       # as -o does: a missing folder lost the raw file
         Path(args.raw).write_text("".join(json.dumps(r.to_dict()) + "\n" for r in measured))
     s = run["summary"]
     hit = (pods or {}).get("prefix_cache_hit_rate")
