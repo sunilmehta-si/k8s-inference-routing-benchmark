@@ -78,3 +78,16 @@ class ClientTests(unittest.TestCase):
         a, b = client.run(self.url, "m", [req("a", 0.0), req("b", 0.05)], lead_s=0.05)
         self.assertEqual((a.status, b.status), (0, 0))
         self.assertIn("not a JSON object: null", a.error)
+
+    def test_a_chunk_with_misshapen_parts_fails_its_request_and_not_the_run(self):
+        # Each was an AttributeError in the client's thread, which ended the replay and lost every measurement.
+        for chunk, message in ((b'{"choices": ["x"]}', "choices are not objects"),
+                               (b'{"choices": {"0": {}}}', "choices are not objects"),
+                               (b'{"choices": [{"delta": "x"}]}', "choices are not objects"),
+                               (b'{"choices": [], "usage": [1]}', "usage is not an object"),
+                               (b'{"choices": [], "usage": {"prompt_tokens_details": 5}}', "usage is not an object")):
+            with self.subTest(chunk=chunk):
+                FakeLLM.first_chunk = chunk
+                a, b = client.run(self.url, "m", [req("a", 0.0), req("b", 0.05)], lead_s=0.05)
+                self.assertFalse(a.ok or b.ok)
+                self.assertIn(message, a.error)
