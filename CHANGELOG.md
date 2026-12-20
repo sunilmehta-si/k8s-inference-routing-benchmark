@@ -18,6 +18,25 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 - Metric samples whose label values hold `}` or an escaped quote are counted. They were skipped.
 - A trace's `at` must be finite: `NaN` and `Infinity`, which JSON readers accept, are refused, as is `true` for `at` or
   `max_tokens`. A workload whose `max_tokens` can be 0 is refused before a trace is written.
+- A stream chunk whose `choices`, `delta` or `usage` has the wrong shape fails its request. It raised
+  AttributeError out of the worker and ended the replay, as a non-object chunk did.
+- `irb run` reads `--cluster` before the replay: a missing or broken file used to fail after every request had been
+  sent, without writing the result. `--repeat 0`, `--timeout 0` and a TTFT objective of 0 or NaN are refused before
+  anything is sent, and `--raw` creates its folder.
+- Results scored against different TTFT objectives, or run on different llm-d Router releases, are not compared.
+- The chart drew a router whose runs answered nothing as a 0 ms bar, the fastest; it now says no request was answered,
+  and a failed repeat no longer pulls a median or whisker to 0.
+- `irb versions` passed a node image pinned without its digest, a substring of the reference kind's notes list.
+  `KIND_NODE_IMAGE` is now `kindest/node:v1.37.0` by the digest kind v0.33.0 lists.
+- Workload specs with a missing or non-numeric rate, `think_time_s: 0` or a boolean count are refused with the key;
+  they were tracebacks. A trace's `shared_prefix_words` must be an integer (3.7 was read as 3) and each line an object.
+- `irb dataset` refuses to leave old result files beside a re-assembled dataset.
+- A run records its router's whole description, not the first line of it, and passes it to the client Job as an
+  environment variable rather than inside the Job's shell script.
+
+### Tests
+- The README's traces table (rates, 40 documents, 94% one-off, 3% shared) and the methodology's workload numbers are
+  computed from the generated traces.
 
 ### Added
 - CI builds the load client image on every pull request, checks it holds exactly the locked packages and runs as uid
