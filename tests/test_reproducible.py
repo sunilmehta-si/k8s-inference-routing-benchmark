@@ -1,4 +1,5 @@
 import hashlib
+import re
 import unittest
 from pathlib import Path
 
@@ -39,3 +40,43 @@ class ReproducibleTraceTests(unittest.TestCase):
         self.assertLess(s["shared_prefix_share"], 0.2)                     # against 0.86 for chat-rag-mix
         self.assertGreater(s["by_kind"]["single"] / s["requests"], 0.9)    # almost all one-off prompts
         self.assertNotIn("rag", s["by_kind"])
+
+
+class DocumentedTraceTableTests(unittest.TestCase):
+    """The README's traces table and docs/methodology.md describe both traces cell by cell; every cell is computed."""
+
+    def facts(self, name):
+        reqs = generate(load_spec(ROOT / "workloads" / f"{name}.yaml"))
+        s = stats(reqs)
+        words = [r.prompt_words for r in reqs]
+        return {"requests": f"{s['requests']:,}", "rate": f"{s['rate_per_s']:.1f}/s",
+                "shared": f"{round(s['shared_prefix_share'] * 100)}%",
+                "documents": len({r.group for r in reqs if r.kind == "rag"}),
+                "one_off": f"{round(s['by_kind'].get('single', 0) / s['requests'] * 100)}%",
+                "words": (min(words), max(words))}
+
+    def row(self, name):
+        line = next(l for l in (ROOT / "README.md").read_text().splitlines() if l.startswith(f"| [`{name}`]"))
+        return [c.strip() for c in line.strip("|").split("|")]
+
+    def test_the_readme_traces_table(self):
+        mix, control = self.facts("chat-rag-mix"), self.facts("one-off-heavy")
+        _, requests, rate, repeats, shared = self.row("chat-rag-mix")
+        self.assertEqual((requests, rate), (mix["requests"], mix["rate"]))
+        self.assertEqual(shared, f"{mix['shared']} of prompt words")
+        self.assertIn(f"{mix['documents']} documents", repeats)
+        _, requests, rate, repeats, shared = self.row("one-off-heavy")
+        self.assertEqual((requests, rate, shared), (control["requests"], control["rate"], control["shared"]))
+        self.assertIn(f"{control['one_off']} one-off prompts", repeats)
+
+    def test_the_methodology_workload_paragraphs(self):
+        text = (ROOT / "docs/methodology.md").read_text()
+        mix, control = self.facts("chat-rag-mix"), self.facts("one-off-heavy")
+        low, high = mix["words"]
+        self.assertIn(f"{mix['requests']} requests\n(about {mix['rate'][:-2]} a second)", text)
+        # "prompts of 400 to 2,600 words": the shortest exactly, the longest to the nearest hundred
+        m = re.search(r"prompts of ([\d,]+) to ([\d,]+) words", text)
+        self.assertEqual(int(m.group(1).replace(",", "")), low)
+        self.assertEqual(int(m.group(2).replace(",", "")), round(high, -2))
+        self.assertIn(f"({control['requests']} requests), but {control['one_off']} of them one-off", text)
+        self.assertIn(f"{control['shared']} of its prompt words were sent before, against {mix['shared']}", text.replace("\n", " "))
