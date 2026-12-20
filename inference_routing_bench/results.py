@@ -71,6 +71,16 @@ def comparable(runs: list[dict]) -> None:
     speedups = {r.get("replay", {}).get("speedup") for r in runs} - {None}     # results from before 0.6.0 record none
     if len(speedups) > 1:
         raise ResultsError("the results replayed the trace at different rates: " + ", ".join(f"{s}x" for s in sorted(speedups)))
+    # Goodput is the share within the TTFT objective, and the report states one objective for all columns: runs scored
+    # against different objectives put different measures side by side under one heading.
+    objectives = {r["summary"].get("ttft_slo_ms") for r in runs}
+    if len(objectives) > 1:
+        raise ResultsError("the results were scored against different TTFT objectives: "
+                           + ", ".join(f"{o} ms" for o in sorted(objectives, key=str)))
+    # The routers compared are scoring configurations of one llm-d Router release; another release is another router.
+    releases = {(r.get("cluster") or {}).get("router") for r in runs} - {None}
+    if len(releases) > 1:
+        raise ResultsError("the results ran different llm-d Router releases: " + ", ".join(sorted(releases)))
     keys = [(r["mode"], r.get("repeat", 1)) for r in runs]
     if len(set(keys)) != len(keys):
         raise ResultsError("more than one result for the same router and repeat: " + ", ".join(f"{m}#{n}" for m, n in keys))

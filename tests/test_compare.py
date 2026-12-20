@@ -64,3 +64,21 @@ class ReplayRateTests(unittest.TestCase):
         comparable([two, old])                                              # an unrecorded rate is not a known difference
         with self.assertRaisesRegex(ResultsError, "different rates: 2.0x, 3.0x"):
             comparable([two, three])
+
+
+class ComparableTests(unittest.TestCase):
+    def test_runs_scored_against_different_objectives_are_not_compared(self):
+        a, b = run("rr", 1, 100), run("pa", 1, 90)
+        a["summary"]["ttft_slo_ms"], b["summary"]["ttft_slo_ms"] = 1000, 500
+        with self.assertRaisesRegex(ResultsError, "different TTFT objectives: 1000 ms, 500 ms"):
+            pairs([a, b])
+        b["summary"]["ttft_slo_ms"] = 1000
+        pairs([a, b])
+
+    def test_runs_of_different_router_releases_are_not_compared(self):
+        a, b, c = run("rr", 1, 100), run("pa", 1, 90), run("pb", 1, 95)
+        a["cluster"]["router"], b["cluster"]["router"] = "v1.0.0", "v1.1.0"
+        with self.assertRaisesRegex(ResultsError, "different llm-d Router releases: v1.0.0, v1.1.0"):
+            pairs([a, b])
+        b["cluster"]["router"] = "v1.0.0"
+        pairs([a, b, c])                                           # one that records no release still compares
