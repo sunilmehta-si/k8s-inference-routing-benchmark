@@ -65,6 +65,21 @@ class GenerateTests(unittest.TestCase):
                                                  "user_words": 5, "reply_words": 5}}]}, "turns must start at 1"),
             ({"tenants": [{"name": "a", "single": {"per_minute": 1, "words": 5, "colour": 1}}]}, "unknown key"),
             ({"budget": 1}, "unknown key"),
+            # each of these was a traceback (KeyError, TypeError, ZeroDivisionError) instead of a SpecError
+            ({"tenants": [{"name": "a", "single": {"words": 5}}]}, "single: missing per_minute"),
+            ({"tenants": [{"name": "a", "single": {"per_minute": "often", "words": 5}}]}, "single.per_minute must be a number"),
+            ({"tenants": [{"name": "a", "chat": {"sessions_per_minute": 1, "turns": 2, "user_words": 5, "reply_words": 5}}]},
+             "chat: missing think_time_s"),
+            ({"tenants": [{"name": "a", "chat": {"sessions_per_minute": 1, "turns": 2, "think_time_s": 0,
+                                                 "user_words": 5, "reply_words": 5}}]}, "think_time_s must be a number > 0"),
+            ({"tenants": [{"name": "a", "rag": {"queries_per_minute": 1, "documents": 2, "document_words": 5}}]},
+             "rag: missing question_words"),
+            ({"tenants": [{"name": "a", "rag": {"queries_per_minute": 1, "documents": 2, "document_words": 5,
+                                                "question_words": 5, "zipf": -1}}]}, "zipf must be a number >= 0"),
+            ({"tenants": [{"name": "a", "rag": {"queries_per_minute": 1, "documents": True, "document_words": 5,
+                                                "question_words": 5}}]}, "documents must be a positive integer"),
+            ({"tenants": [{"name": "a", "single": {"per_minute": 1, "words": True}}]}, "words must be an integer"),
+            ({"duration_s": True}, "duration_s must be"),
         ]
         with tempfile.TemporaryDirectory() as d:
             for change, message in cases:
