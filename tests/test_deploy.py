@@ -272,6 +272,44 @@ class ScriptTests(unittest.TestCase):
                     self.assertTrue(path.stat().st_mode & 0o111, "not executable")
                 subprocess.run(["bash", "-n", str(path)], check=True)
 
+    def test_a_run_records_the_whole_description_of_its_router(self):
+        # The first comment line alone was recorded, and most stop mid-sentence: "... real cache contents, read from".
+        for path in sorted((ROOT / "deploy/router").glob("*.yaml")):
+            if path.name == "common.yaml":
+                continue
+            with self.subTest(mode=path.stem):
+                out = subprocess.run(["bash", "-c", f'. scripts/lib.sh && router_description {path.stem}'], cwd=ROOT,
+                                     capture_output=True, text=True, check=True).stdout
+                head = path.read_text().split("\n")
+                expected = " ".join(l[1:].lstrip(" ") if l.startswith("# ") else l[1:]
+                                    for l in head[:next(i for i, l in enumerate(head) if not l.startswith("#"))])
+                self.assertEqual(out, expected)
+                self.assertTrue(out.startswith(path.stem + ": "))
+                self.assertTrue(out.endswith((".", "?")), out[-60:])        # a sentence, not a line cut short
+        run = (ROOT / "scripts/run.sh").read_text()
+        self.assertIn('--description "\\$DESCRIPTION"', run)            # read from the environment, not pasted in
+        self.assertIn("{name: DESCRIPTION, value: '", run)
+
+    def test_polling_for_the_client_pod_survives_kubectl_failing_before_the_pod_exists(self):
+        # kubectl exits 1 on .items[0] while the Job has no pod yet; under set -e the script used to stop there, silently
+        # (cluster runs 49379210325 and 50583983852). Run run.sh's own polling lines with a kubectl that fails twice.
+        import os
+        import tempfile
+        script = (ROOT / "scripts/run.sh").read_text()
+        phase = next(l for l in script.splitlines() if l.strip().startswith('phase="$(kubectl'))
+        state = next(l for l in script.splitlines() if l.strip().startswith('state="$(kubectl'))
+        with tempfile.TemporaryDirectory() as d:
+            kubectl = Path(d, "kubectl")
+            kubectl.write_text('#!/bin/sh\nn=$(cat "$0.n" 2>/dev/null || echo 0); echo $((n + 1)) > "$0.n"\n'
+                               '[ "$n" -ge 2 ] && echo Running && exit 0\necho "array index out of bounds" >&2; exit 1\n')
+            kubectl.chmod(0o755)
+            env = {**os.environ, "PATH": f"{d}:{os.environ['PATH']}", "NS": "irb", "job": "irb-x"}
+            for line, done in ((phase, '[ -n "$phase" ] && break'), (state, '[ -n "$state" ] && break')):
+                Path(d, "kubectl.n").unlink(missing_ok=True)
+                loop = f"set -euo pipefail\nfor _ in 1 2 3 4; do\n{line}\n{done}\ndone\necho reached"
+                out = subprocess.run(["bash", "-c", loop], env=env, capture_output=True, text=True)
+                self.assertEqual((out.returncode, out.stdout.strip()), (0, "reached"), line)
+
     def test_model_servers_are_counted_only_after_every_pod_reports_ready(self):
         script = (ROOT / "scripts/deploy-servers.sh").read_text()
         rollout = script.index("rollout status deployment/sim")

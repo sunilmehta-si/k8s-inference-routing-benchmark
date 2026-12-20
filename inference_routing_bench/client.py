@@ -106,12 +106,18 @@ def _send(endpoint: _Endpoint, req: Request, model: str, start: float, scheduled
                 message = err.get("message") if isinstance(err, dict) else err
                 result.error = f"the server failed the stream: {message}"[:300]
                 break
-            for choice in chunk.get("choices") or []:
+            # A chunk whose parts have the wrong shape raised AttributeError, which nothing caught: the thread's
+            # exception ended the whole replay and every measurement in it. It fails its own request instead.
+            choices, usage = chunk.get("choices") or [], chunk.get("usage")
+            if not isinstance(choices, list) or not all(isinstance(c, dict) and isinstance(c.get("delta") or {}, dict) for c in choices):
+                raise ValueError(f"a stream chunk's choices are not objects with a delta object: {data[:60].decode(errors='replace')}")
+            if usage and not (isinstance(usage, dict) and isinstance(usage.get("prompt_tokens_details") or {}, dict)):
+                raise ValueError(f"a stream chunk's usage is not an object: {data[:60].decode(errors='replace')}")
+            for choice in choices:
                 if (choice.get("delta") or {}).get("content"):
                     if result.ttft_s is None:
                         result.ttft_s = round(time.monotonic() - sent, 4)
                     result.output_chunks += 1
-            usage = chunk.get("usage")
             if usage:
                 result.prompt_tokens = usage.get("prompt_tokens")
                 result.completion_tokens = usage.get("completion_tokens")

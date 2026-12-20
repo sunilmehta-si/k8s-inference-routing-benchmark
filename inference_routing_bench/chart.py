@@ -34,19 +34,24 @@ def svg(runs: list[dict], title: str) -> str:
            f'<text x="{BAL_X}" y="50" fill="#475569">Load balance</text>']
     for i, (mode, rs) in enumerate(groups):
         y = 66 + i * ROW
-        p50 = _median(rs, lambda r: r["summary"]["ttft_ms"]["p50"]) or 0
-        p95s = [r["summary"]["ttft_ms"]["p95"] or 0 for r in rs]
-        p95 = statistics.median(p95s)
+        # A run with no answered request has no TTFT. Drawn as 0 it was the shortest bar, the router that answered
+        # nothing looking fastest; the bars are drawn from the runs that have one, and a router with none says so.
+        p95s = [v for v in (r["summary"]["ttft_ms"]["p95"] for r in rs) if v is not None]
         hit = _median(rs, lambda r: (r.get("pods") or {}).get("prefix_cache_hit_rate"))
         balance = _median(rs, lambda r: (r.get("pods") or {}).get("balance"))
-        label_x = LEFT + max(p95s) * scale + 6
-        out += [f'<text x="16" y="{y + 18}" fill="#0f172a">{escape(mode)}</text>',
-                f'<rect x="{LEFT}" y="{y + 4}" width="{p95 * scale:.1f}" height="20" rx="3" fill="{P95}"/>',
-                f'<rect x="{LEFT}" y="{y + 4}" width="{p50 * scale:.1f}" height="20" rx="3" fill="{P50}"/>']
-        if len(rs) > 1:
-            out += [f'<line x1="{LEFT + min(p95s) * scale:.1f}" y1="{y + 14}" x2="{LEFT + max(p95s) * scale:.1f}" y2="{y + 14}" '
-                    f'stroke="#1e3a8a" stroke-width="2"/>']
-        out += [f'<text x="{label_x:.1f}" y="{y + 19}" fill="#334155">{p50:,.0f} / {p95:,.0f}</text>']
+        out += [f'<text x="16" y="{y + 18}" fill="#0f172a">{escape(mode)}</text>']
+        if not p95s:
+            out += [f'<text x="{LEFT}" y="{y + 19}" fill="#b91c1c">no request answered</text>']
+        else:
+            p50 = _median(rs, lambda r: r["summary"]["ttft_ms"]["p50"]) or 0
+            p95 = statistics.median(p95s)
+            label_x = LEFT + max(p95s) * scale + 6
+            out += [f'<rect x="{LEFT}" y="{y + 4}" width="{p95 * scale:.1f}" height="20" rx="3" fill="{P95}"/>',
+                    f'<rect x="{LEFT}" y="{y + 4}" width="{p50 * scale:.1f}" height="20" rx="3" fill="{P50}"/>']
+            if len(p95s) > 1:
+                out += [f'<line x1="{LEFT + min(p95s) * scale:.1f}" y1="{y + 14}" x2="{LEFT + max(p95s) * scale:.1f}" y2="{y + 14}" '
+                        f'stroke="#1e3a8a" stroke-width="2"/>']
+            out += [f'<text x="{label_x:.1f}" y="{y + 19}" fill="#334155">{p50:,.0f} / {p95:,.0f}</text>']
         if hit is not None:
             out += [f'<rect x="{HITS_X}" y="{y + 4}" width="{hit * SIDE:.1f}" height="20" rx="3" fill="{HIT}"/>',
                     f'<text x="{HITS_X + 6 + hit * SIDE:.1f}" y="{y + 19}" fill="#334155">{hit * 100:.0f}%</text>']

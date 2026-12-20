@@ -15,3 +15,9 @@ require_context() {
     exit 1
   fi
 }
+
+# The leading comment paragraph of deploy/router/MODE.yaml, on one line: what the scoring configuration does. The first
+# line alone was recorded before, and most configurations' first line stops mid-sentence ("... read from").
+router_description() {
+  awk '!/^#/ {exit} {sub(/^# ?/, ""); printf "%s%s", (NR > 1 ? " " : ""), $0}' "$ROOT/deploy/router/$1.yaml"
+}

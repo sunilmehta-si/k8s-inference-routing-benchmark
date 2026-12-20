@@ -35,9 +35,11 @@ class Range:
 
     @classmethod
     def parse(cls, value, what: str) -> "Range":
-        if isinstance(value, int):
+        # YAML's true is an int to Python: `words: true` is a mistake, not one word.
+        if isinstance(value, int) and not isinstance(value, bool):
             value = [value, value]
-        if not (isinstance(value, list) and len(value) == 2 and all(isinstance(v, int) for v in value) and 0 <= value[0] <= value[1]):
+        if not (isinstance(value, list) and len(value) == 2 and all(isinstance(v, int) and not isinstance(v, bool) for v in value)
+                and 0 <= value[0] <= value[1]):
             raise SpecError(f"{what} must be an integer or [low, high] with 0 <= low <= high")
         return cls(value[0], value[1])
 
@@ -50,6 +52,20 @@ TENANT_KEYS = {"name", "system_prompt_words", "chat", "rag", "single"}
 CHAT_KEYS = {"sessions_per_minute", "turns", "think_time_s", "user_words", "reply_words"}
 RAG_KEYS = {"queries_per_minute", "documents", "document_words", "question_words", "zipf"}
 SINGLE_KEYS = {"per_minute", "words"}
+
+
+def _number(data: dict, key: str, where: str, positive: bool = False) -> None:
+    """A rate, time or exponent: present, a number (not a bool), >= 0, or > 0 when positive. A missing one was a
+    KeyError and a string a TypeError, both tracebacks; think_time_s: 0 divided by zero."""
+    value = data.get(key)
+    if key not in data or isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0 or (positive and value == 0):
+        raise SpecError(f"{where}.{key} must be a number {'> 0' if positive else '>= 0'}")
+
+
+def _require(data: dict, keys: tuple[str, ...], where: str) -> None:
+    missing = [k for k in keys if k not in data]
+    if missing:
+        raise SpecError(f"{where}: missing {', '.join(missing)}")
 
 
 def _keys(data: dict, allowed: set[str], where: str) -> None:
@@ -66,7 +82,7 @@ def load_spec(path: str | Path) -> dict:
     for key in ("name", "seed", "duration_s", "max_tokens", "tenants"):
         if key not in spec:
             raise SpecError(f"{path}: missing '{key}'")
-    if not isinstance(spec["duration_s"], (int, float)) or spec["duration_s"] <= 0:
+    if isinstance(spec["duration_s"], bool) or not isinstance(spec["duration_s"], (int, float)) or spec["duration_s"] <= 0:
         raise SpecError("duration_s must be a positive number of seconds")
     if Range.parse(spec["max_tokens"], "max_tokens").low < 1:
         raise SpecError("max_tokens must be at least 1: a trace may not ask for no output")
@@ -84,18 +100,27 @@ def load_spec(path: str | Path) -> dict:
             raise SpecError(f"{where}: needs at least one of chat, rag or single")
         if "chat" in t:
             _keys(t["chat"], CHAT_KEYS, f"{where}: chat")
+            _require(t["chat"], tuple(sorted(CHAT_KEYS)), f"{where}: chat")
+            _number(t["chat"], "sessions_per_minute", f"{where}: chat")
+            _number(t["chat"], "think_time_s", f"{where}: chat", positive=True)
             for k in ("turns", "user_words", "reply_words"):
                 Range.parse(t["chat"][k], f"{where}: chat.{k}")
             if Range.parse(t["chat"]["turns"], "turns").low < 1:
                 raise SpecError(f"{where}: chat.turns must start at 1 or more")
         if "rag" in t:
             _keys(t["rag"], RAG_KEYS, f"{where}: rag")
+            _require(t["rag"], tuple(sorted(RAG_KEYS - {"zipf"})), f"{where}: rag")
+            _number(t["rag"], "queries_per_minute", f"{where}: rag")
+            if "zipf" in t["rag"]:
+                _number(t["rag"], "zipf", f"{where}: rag")
             for k in ("document_words", "question_words"):
                 Range.parse(t["rag"][k], f"{where}: rag.{k}")
-            if not isinstance(t["rag"]["documents"], int) or t["rag"]["documents"] < 1:
+            if isinstance(t["rag"]["documents"], bool) or not isinstance(t["rag"]["documents"], int) or t["rag"]["documents"] < 1:
                 raise SpecError(f"{where}: rag.documents must be a positive integer")
         if "single" in t:
             _keys(t["single"], SINGLE_KEYS, f"{where}: single")
+            _require(t["single"], tuple(sorted(SINGLE_KEYS)), f"{where}: single")
+            _number(t["single"], "per_minute", f"{where}: single")
             Range.parse(t["single"]["words"], f"{where}: single.words")
     return spec
 

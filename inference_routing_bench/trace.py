@@ -49,6 +49,8 @@ class Request:
 
 def _check(raw: dict, line: int) -> Request:
     where = f"line {line}"
+    if not isinstance(raw, dict):
+        raise TraceError(f"{where}: a request must be a JSON object")
     for key in ("id", "at", "kind", "tenant", "group", "messages", "max_tokens"):
         if key not in raw:
             raise TraceError(f"{where}: missing '{key}'")
@@ -71,9 +73,15 @@ def _check(raw: dict, line: int) -> Request:
             raise TraceError(f"{where}: every message needs a role (system, user or assistant) and string content")
     if messages[-1]["role"] != "user":
         raise TraceError(f"{where}: the last message must come from the user")
+    # int() took "12" and 3.7 (as 3) and raised a bare ValueError, without the line, for "twelve".
+    shared = raw.get("shared_prefix_words", 0)
+    if isinstance(shared, bool) or not isinstance(shared, int):
+        raise TraceError(f"{where}: 'shared_prefix_words' must be an integer")
+    if not isinstance(raw.get("extra") or {}, dict):
+        raise TraceError(f"{where}: 'extra' must be an object")
     req = Request(id=str(raw["id"]), at=float(raw["at"]), kind=raw["kind"], tenant=str(raw["tenant"]), group=str(raw["group"]),
                   messages=tuple(messages), max_tokens=raw["max_tokens"],
-                  shared_prefix_words=int(raw.get("shared_prefix_words", 0)), extra=dict(raw.get("extra") or {}))
+                  shared_prefix_words=shared, extra=dict(raw.get("extra") or {}))
     if not 0 <= req.shared_prefix_words <= req.prompt_words:
         raise TraceError(f"{where}: shared_prefix_words must be between 0 and the prompt's {req.prompt_words} words")
     return req

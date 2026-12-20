@@ -49,6 +49,11 @@ class TraceFileTests(unittest.TestCase):
             ({**good, "messages": [{"role": "tool", "content": "x"}]}, "every message needs a role"),
             ({**good, "shared_prefix_words": 99}, "shared_prefix_words must be between"),
             ({**good, "colour": "blue"}, "unknown field"),
+            ({**good, "shared_prefix_words": 3.7}, "'shared_prefix_words' must be an integer"),     # was read as 3
+            ({**good, "shared_prefix_words": "twelve"}, "'shared_prefix_words' must be an integer"),  # a bare ValueError
+            ({**good, "shared_prefix_words": True}, "'shared_prefix_words' must be an integer"),
+            ({**good, "extra": "notes"}, "'extra' must be an object"),
+            (5, "a request must be a JSON object"),                                                # a TypeError
             ({k: v for k, v in good.items() if k != "group"}, "missing 'group'"),
         ]
         with tempfile.TemporaryDirectory() as d:

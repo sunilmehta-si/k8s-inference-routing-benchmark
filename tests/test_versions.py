@@ -240,6 +240,17 @@ class NodeImageTests(unittest.TestCase):
         pins["KIND_NODE_IMAGE"] = "kindest/node:v1.37.0@sha256:" + "c" * 64      # same tag, another release's build
         self.assertFalse(versions.node_image_listed(pins, body))
 
+    def test_a_pin_without_its_digest_fails_though_the_notes_contain_it(self):
+        # "kindest/node:v1.37.0" is a substring of the listed reference, so a plain `in` passed it; the pin named a tag,
+        # which the next kind release can rebuild, not the build the notes list.
+        pins = {"KIND_VERSION": "v0.33.0", "KIND_NODE_IMAGE": "kindest/node:v1.37.0"}
+        self.assertFalse(versions.node_image_listed(pins, lambda repo, tag: self.NOTES))
+        pins["KIND_NODE_IMAGE"] = "kindest/node:v1.37.0@sha256:" + "a" * 63        # a digest cut short is no digest
+        self.assertFalse(versions.node_image_listed(pins, lambda repo, tag: self.NOTES))
+
+    def test_the_committed_node_image_is_pinned_by_digest(self):
+        self.assertRegex(read_pins()["KIND_NODE_IMAGE"], r"^kindest/node:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$")
+
     def test_the_committed_pins_pass_against_the_real_notes_shape(self):
         pins = read_pins()
         notes = f"* {pins['KIND_NODE_IMAGE'].split(':')[1].split('@')[0]}: `{pins['KIND_NODE_IMAGE']}`"
