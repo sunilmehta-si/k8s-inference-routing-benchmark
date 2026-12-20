@@ -36,6 +36,12 @@ def assemble(source: Path, dest: Path, modes: list[str], title: str, report_titl
                 raise ResultsError(f"{f}: no run_url; pass --run-url for an artifact the workflow did not stamp")
             runs.append(run)
     comparable(runs)
+    # Re-assembling into an existing dataset with fewer routers or repeats left the old files beside the new report:
+    # results that no README column or test covers, and that `irb report results/<name>/*.json` would mix back in.
+    writing = {f"{run['mode']}-r{run['repeat']}.json" for run in runs}
+    stale = sorted(p.name for p in dest.glob("*.json") if p.name not in writing) if dest.is_dir() else []
+    if stale:
+        raise ResultsError(f"{dest} holds results this dataset would not replace: {', '.join(stale)}; remove them first")
     dest.mkdir(parents=True, exist_ok=True)
     for run in runs:
         save(run, dest / f"{run['mode']}-r{run['repeat']}.json")

@@ -251,3 +251,21 @@ class DatasetCommandTests(unittest.TestCase):
             code, err = run("--repeats", "2", "--run-url", "https://example.test/runs/1")
             self.assertEqual(code, 2); self.assertIn("holds a run of 'precise-active-p2'", err)
             self.assertFalse((results / "x").exists())                      # nothing written before the checks pass
+
+    def test_refuses_to_leave_old_results_beside_a_reassembled_dataset(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, results = Path(d) / "artifact", Path(d) / "results"
+            src.mkdir(); self.artifact(src)
+            def assemble(modes):
+                err = io.StringIO()
+                with redirect_stderr(err):
+                    code = main(["dataset", "x", "--from", str(src), "--modes", modes, "--title", "t", "--repeats", "2",
+                                 "--run-url", "https://example.test/runs/1", "--results-dir", str(results)])
+                return code, err.getvalue()
+            self.assertEqual(assemble("prefix-active-p2,precise-active-p2")[0], 0)
+            readme = (results / "x" / "README.md").read_text()
+            code, err = assemble("prefix-active-p2")                         # the same dataset, one router fewer
+            self.assertEqual(code, 2)
+            self.assertIn("would not replace: precise-active-p2-r1.json, precise-active-p2-r2.json", err)
+            self.assertEqual((results / "x" / "README.md").read_text(), readme)       # left as it was
+            self.assertEqual(assemble("prefix-active-p2,precise-active-p2")[0], 0)    # the same set again is fine
