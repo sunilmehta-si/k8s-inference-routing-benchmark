@@ -25,7 +25,7 @@ else
   kubectl -n "$NS" get svc router-epp -o jsonpath='{.spec.ports[*].port}' | grep -qw 8081 \
     || { echo "no router-epp Service listening on 8081; is the router installed?" >&2; exit 1; }
   url="http://router-epp.$NS.svc:8081"
-  description="llm-d Router ${ROUTER_VERSION}, standalone Envoy + endpoint picker, scoring: $(grep -m1 '^#' "deploy/router/$mode.yaml" | sed 's/^# *//')"
+  description="llm-d Router ${ROUTER_VERSION}, standalone Envoy + endpoint picker, scoring: $(router_description "$mode")"
 fi
 
 scrape=()
@@ -66,6 +66,9 @@ spec:
           imagePullPolicy: Never
           env:
             - {name: CLUSTER_JSON, value: '$(printf '%s' "$cluster" | sed "s/'/''/g")'}
+            # As an environment variable, like the cluster JSON: written into the script, a quote or a $ in it broke
+            # the client's shell.
+            - {name: DESCRIPTION, value: '$(printf '%s' "$description" | sed "s/'/''/g")'}
           command: ["sh", "-c"]
           args:
             - |
@@ -74,7 +77,7 @@ spec:
               irb trace generate workloads/$workload.yaml -o /tmp/$workload.jsonl
               status=0
               irb run --url $url --model $MODEL --trace /tmp/$workload.jsonl --mode $mode --repeat $repeat --speedup $speedup \
-                --description "$description" --cluster /tmp/cluster.json $(printf '%q ' "${scrape[@]}") \
+                --description "\$DESCRIPTION" --cluster /tmp/cluster.json $(printf '%q ' "${scrape[@]}") \
                 --raw /tmp/raw.jsonl -o /tmp/result.json || status=\$?
               echo "=== irb result"; cat /tmp/result.json
               echo "=== irb raw"; cat /tmp/raw.jsonl

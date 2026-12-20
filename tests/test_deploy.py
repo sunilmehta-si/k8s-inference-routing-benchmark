@@ -272,6 +272,24 @@ class ScriptTests(unittest.TestCase):
                     self.assertTrue(path.stat().st_mode & 0o111, "not executable")
                 subprocess.run(["bash", "-n", str(path)], check=True)
 
+    def test_a_run_records_the_whole_description_of_its_router(self):
+        # The first comment line alone was recorded, and most stop mid-sentence: "... real cache contents, read from".
+        for path in sorted((ROOT / "deploy/router").glob("*.yaml")):
+            if path.name == "common.yaml":
+                continue
+            with self.subTest(mode=path.stem):
+                out = subprocess.run(["bash", "-c", f'. scripts/lib.sh && router_description {path.stem}'], cwd=ROOT,
+                                     capture_output=True, text=True, check=True).stdout
+                head = path.read_text().split("\n")
+                expected = " ".join(l[1:].lstrip(" ") if l.startswith("# ") else l[1:]
+                                    for l in head[:next(i for i, l in enumerate(head) if not l.startswith("#"))])
+                self.assertEqual(out, expected)
+                self.assertTrue(out.startswith(path.stem + ": "))
+                self.assertTrue(out.endswith((".", "?")), out[-60:])        # a sentence, not a line cut short
+        run = (ROOT / "scripts/run.sh").read_text()
+        self.assertIn('--description "\\$DESCRIPTION"', run)            # read from the environment, not pasted in
+        self.assertIn("{name: DESCRIPTION, value: '", run)
+
     def test_model_servers_are_counted_only_after_every_pod_reports_ready(self):
         script = (ROOT / "scripts/deploy-servers.sh").read_text()
         rollout = script.index("rollout status deployment/sim")
