@@ -31,6 +31,8 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 - Workload specs with a missing or non-numeric rate, `think_time_s: 0` or a boolean count are refused with the key;
   they were tracebacks. A trace's `shared_prefix_words` must be an integer (3.7 was read as 3) and each line an object.
 - `irb dataset` refuses to leave old result files beside a re-assembled dataset.
+- `run.sh` kept polling when kubectl fails because the client Job has no pod yet. Under `set -e` the script stopped
+  there at once and without a message (cluster runs 49379210325 and 50583983852), most often for round-robin.
 - A run records its router's whole description, not the first line of it, and passes it to the client Job as an
   environment variable rather than inside the Job's shell script.
 

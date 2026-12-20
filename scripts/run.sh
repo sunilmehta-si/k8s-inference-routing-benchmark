@@ -89,8 +89,10 @@ EOF
 
 # A client pod that cannot be scheduled (the render server, pods and router already hold the runner's CPU) would sit
 # Pending until the workflow's 45-minute timeout and say nothing. Give it two minutes to start, then fail with why.
+# Until the Job controller has made the pod, .items[0] is out of bounds and kubectl exits 1; under set -e that ended the
+# script at once and without a word (round-robin, which installs no router, gets here soonest). Keep polling.
 for _ in $(seq 1 24); do
-  phase="$(kubectl -n "$NS" get pods -l job-name="$job" -o jsonpath='{.items[0].status.phase}' 2>/dev/null)"
+  phase="$(kubectl -n "$NS" get pods -l job-name="$job" -o jsonpath='{.items[0].status.phase}' 2>/dev/null || true)"
   [ -n "$phase" ] && [ "$phase" != "Pending" ] && break
   sleep 5
 done
@@ -103,7 +105,7 @@ fi
 
 # Wait for the Job to finish, then read its log: attaching to a pod that may already have finished loses output.
 for _ in $(seq 1 720); do
-  state="$(kubectl -n "$NS" get job "$job" -o jsonpath='{.status.succeeded}{.status.failed}')"
+  state="$(kubectl -n "$NS" get job "$job" -o jsonpath='{.status.succeeded}{.status.failed}' || true)"   # a blip, not the end
   [ -n "$state" ] && break
   sleep 5
 done
