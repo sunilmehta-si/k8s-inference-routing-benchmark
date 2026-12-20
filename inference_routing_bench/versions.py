@@ -196,9 +196,13 @@ def node_image_listed(pins: dict[str, str], fetch_body: Callable[[str, str], str
 
     kind builds node images per release and says to use them by digest; an image from another release can start
     and fail in ways that look like the router under test. The notes list every image as
-    `kindest/node:<k8s>@sha256:<digest>`, so the check is that exact string."""
+    `kindest/node:<k8s>@sha256:<digest>`, so the check is that exact string. A pin without its digest is a substring
+    of the listed reference and used to pass; it names no particular build, so it fails."""
+    image = pins["KIND_NODE_IMAGE"]
+    if not re.fullmatch(r"[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}", image):
+        return False
     fetch_body = fetch_body or github_release_body
-    return pins["KIND_NODE_IMAGE"] in fetch_body(COMPONENTS["KIND_VERSION"], pins["KIND_VERSION"])
+    return re.search(re.escape(image) + r"(?![0-9a-f])", fetch_body(COMPONENTS["KIND_VERSION"], pins["KIND_VERSION"])) is not None
 
 
 def report(pins: dict[str, str], fetch: Callable[[str], Release] | None = None,
