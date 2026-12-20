@@ -170,6 +170,21 @@ class CliTests(unittest.TestCase):
                 self.assertIn(flag + " must be", err)
                 self.assertFalse(out.exists())                       # refused before the replay, not after it
 
+    def test_a_broken_cluster_file_is_refused_before_the_replay_not_after_it(self):
+        from .fakes import FakeLLM
+        for content in ("{not json", "[1, 2]", None):                    # None: the file does not exist
+            with self.subTest(content=content):
+                path = self.d / "cluster.json"
+                path.unlink(missing_ok=True)
+                if content is not None:
+                    path.write_text(content)
+                FakeLLM.bodies.clear()
+                code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x",
+                                      "--speedup", "8", "--cluster", str(path), "-o", str(self.d / "x.json")])
+                self.assertEqual(code, 2, err)
+                self.assertEqual(FakeLLM.bodies, [])                     # nothing was sent, so nothing was lost
+                self.assertFalse((self.d / "x.json").exists())
+
     def test_the_raw_measurements_land_in_a_folder_that_did_not_exist(self):
         raw = self.d / "new" / "dir" / "raw.jsonl"
         code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x",
