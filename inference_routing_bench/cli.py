@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
+import math
 import sys
 import urllib.request
 from pathlib import Path
@@ -87,8 +89,14 @@ def _scrape(targets: list[str], timeout: float = 10.0) -> dict[str, dict[str, fl
         name, sep, url = target.partition("=")
         if not sep or not url.startswith("http"):
             raise ValueError(f"--scrape wants NAME=http://host:port/metrics, got {target!r}")
-        with urllib.request.urlopen(url, timeout=timeout) as resp:          # noqa: S310 - in-cluster pod URLs given by the operator
-            out[name] = parse(resp.read().decode())
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as resp:      # noqa: S310 - in-cluster pod URLs given by the operator
+                out[name] = parse(resp.read().decode())
+        except http.client.HTTPException as exc:
+            # An answer cut short (IncompleteRead), a status line that is not HTTP, a port that is not a number: urllib
+            # lets these through as they are, and they are neither OSError nor ValueError. After the replay one of them
+            # was a traceback that lost the run; raised as an OSError it costs the pods' view, like any other failure.
+            raise OSError(f"{name}: {url}: {type(exc).__name__}: {exc}") from exc
     return out
 
 
@@ -101,6 +109,10 @@ def _cmd_run(args) -> int:
     for flag, value, ok in (("--repeat", args.repeat, args.repeat >= 1), ("--speedup", args.speedup, args.speedup > 0),
                             ("--timeout", args.timeout, args.timeout > 0), ("--ttft-slo-ms", args.ttft_slo_ms, args.ttft_slo_ms > 0),
                             ("--workers", args.workers, args.workers >= 1)):
+        if math.isinf(value):
+            # Positive, so it passed: an infinite objective could not be rounded once the replay was over, an infinite
+            # timeout is not one a socket takes, and an infinite speedup is written as Infinity, which is not JSON.
+            raise ValueError(f"{flag} must be a finite number, got {value}")
         if not ok or value != value:                                   # value != value: NaN, which every comparison fails
             raise ValueError(f"{flag} must be {'at least 1' if flag in ('--repeat', '--workers') else 'positive'}, got {value}")
     requests = load(args.trace)
@@ -152,7 +164,7 @@ def _cmd_versions(args: argparse.Namespace) -> int:
         return 2
     text = markdown(rows, today, node_ok)
     if args.json:
-        Path(args.json).write_text(as_json(rows, today, node_ok))
+        _write(as_json(rows, today, node_ok), args.json)               # as -o is written: its folder is made if missing
     _write(text, args.output)
     waiting = [r for r in rows if r.too_new(today)]
     if waiting:

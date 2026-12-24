@@ -10,6 +10,22 @@ All notable changes to this project. The format follows [Keep a Changelog](https
   took whatever was newest the day the image was built.
 
 ### Fixed
+- A stream that stops before `data: [DONE]` is a failed request. A connection closed mid-answer (a pod killed, a
+  proxy's timeout) counted as a success whenever chunked framing did not break.
+- A pod's metrics answer cut short after the replay (`IncompleteRead`, a bad status line) keeps the run: the result
+  is saved with `pods_error`, as for any other failed read. It was a traceback with nothing written.
+- `irb run` refuses an infinite `--timeout`, `--speedup` or `--ttft-slo-ms`. An infinite objective replayed the
+  whole trace and then failed with nothing written; an infinite speedup wrote `Infinity`, which is not JSON.
+- A workload spec's rate, time or duration of `.inf` or `.nan` is refused. NaN passed every check and
+  `irb trace generate` ran until memory was gone.
+- A workload spec that is not valid YAML is refused with its line and column, not a traceback.
+- A trace line holding U+2028, U+2029 or U+0085 inside a prompt was cut in two and refused as "not JSON". Traces
+  are read as UTF-8 whatever the locale.
+- `irb report`, `compare` and `chart` refuse a JSON file that is not a result object (a list, such as
+  `irb versions --json` writes, or null) by name. It was an AttributeError.
+- `irb versions --json` makes its folder when missing, as `-o` does. It exited 2 after every lookup, nothing written.
+- `irb trace stats` on a trace whose prompts have no words was a division by zero.
+- Docs: the methodology's limits said the precise mode was still to be added.
 - A request whose stream carries vLLM's error event (`data: {"error": ...}` on a 200 answer) is an error. It counted as
   answered when tokens came before the failure.
 - A stream chunk that is valid JSON but not an object fails its request. It raised out of the worker and ended the run.

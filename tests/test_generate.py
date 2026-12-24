@@ -89,6 +89,49 @@ class GenerateTests(unittest.TestCase):
                     with self.assertRaisesRegex(SpecError, message):
                         load_spec(path)
 
+    def test_a_rate_or_time_that_is_not_finite_is_refused(self):
+        # YAML reads .inf and .nan as numbers, and both passed "a number >= 0": NaN fails every comparison, so the
+        # arrivals loop never reached the end of the trace and generated until memory ran out, and an infinite think
+        # time divided by zero.
+        chat = {"sessions_per_minute": 1, "turns": 2, "think_time_s": 5, "user_words": 5, "reply_words": 5}
+        rag = {"queries_per_minute": 1, "documents": 2, "document_words": 5, "question_words": 5}
+        inf, nan = float("inf"), float("nan")
+        cases = [
+            ({"duration_s": inf}, "duration_s must be a positive, finite number"),
+            ({"duration_s": nan}, "duration_s must be a positive, finite number"),
+            ({"tenants": [{"name": "a", "single": {"per_minute": nan, "words": 5}}]}, "single.per_minute must be a finite number, got nan"),
+            ({"tenants": [{"name": "a", "single": {"per_minute": inf, "words": 5}}]}, "single.per_minute must be a finite number, got inf"),
+            ({"tenants": [{"name": "a", "chat": {**chat, "sessions_per_minute": nan}}]}, "sessions_per_minute must be a finite number"),
+            ({"tenants": [{"name": "a", "chat": {**chat, "think_time_s": inf}}]}, "think_time_s must be a finite number"),
+            ({"tenants": [{"name": "a", "rag": {**rag, "queries_per_minute": inf}}]}, "queries_per_minute must be a finite number"),
+            ({"tenants": [{"name": "a", "rag": {**rag, "zipf": nan}}]}, "zipf must be a finite number"),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            for change, message in cases:
+                with self.subTest(change=change):
+                    path = Path(d, "s.yaml")
+                    path.write_text(yaml.safe_dump({**spec(single={"per_minute": 1, "words": 5}), **change}))
+                    with self.assertRaisesRegex(SpecError, message):
+                        load_spec(path)
+
+    def test_a_spec_that_is_not_yaml_is_refused_with_the_place(self):
+        # yaml.YAMLError is not a ValueError: a tab for indentation, the commonest slip, was a traceback from the CLI.
+        import io
+        from contextlib import redirect_stderr
+
+        from inference_routing_bench.cli import main
+        with tempfile.TemporaryDirectory() as d:
+            for text in ("name: t\n\tseed: 1\n", "name: t\ntenants: [{name: a\n", "name: {a: 1\n"):
+                with self.subTest(text=text):
+                    path = Path(d, "s.yaml")
+                    path.write_text(text)
+                    with self.assertRaisesRegex(SpecError, r"s\.yaml: not YAML: .*line \d+"):
+                        load_spec(path)
+                    err = io.StringIO()
+                    with redirect_stderr(err):
+                        self.assertEqual(main(["trace", "generate", str(path)]), 2)
+                    self.assertIn("not YAML", err.getvalue())
+
     def test_committed_workloads_load(self):
         for path in sorted((ROOT / "workloads").glob("*.yaml")):
             with self.subTest(workload=path.name):

@@ -90,7 +90,9 @@ def _check(raw: dict, line: int) -> Request:
 def load(path: str | Path) -> list[Request]:
     requests: list[Request] = []
     seen: set[str] = set()
-    for n, line in enumerate(Path(path).read_text().splitlines(), start=1):
+    # Split at "\n" only: splitlines also splits at U+2028, U+2029 and U+0085, which JSON allows inside a string, so a
+    # prompt holding one was cut in two. JSON lines are UTF-8 whatever the locale says.
+    for n, line in enumerate(Path(path).read_text(encoding="utf-8").split("\n"), start=1):
         if not line.strip():
             continue
         try:
@@ -137,5 +139,5 @@ def stats(requests: list[Request]) -> dict:
         "groups": len({r.group for r in requests}),
         "prompt_words": {"p50": pct(words, 50), "p95": pct(words, 95), "max": max(words), "total": sum(words)},
         "max_tokens_total": sum(r.max_tokens for r in requests),
-        "shared_prefix_share": round(shared / sum(words), 3) if words else 0.0,
+        "shared_prefix_share": round(shared / sum(words), 3) if sum(words) else 0.0,
     }

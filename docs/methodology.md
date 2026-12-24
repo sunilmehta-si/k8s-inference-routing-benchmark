@@ -158,5 +158,5 @@ same servers, same tool version, no errors, the client kept up) applies across b
   counters are exact, but what they count moves with timing: a router that weighs live load chooses differently
   when a pod is momentarily slow, so hit rate and balance vary between runs too, if less than the latency tails.
   Hence the repeats.
-- **Estimated, not precise, prefix scoring.** The picker guesses where blocks live from its own routing history;
-  the precise mode, which reads the pods' KV-cache events, is the next configuration to add.
+- **Estimated prefix scoring in the `prefix-*` routers.** The picker guesses where blocks live from its own routing
+  history. The `precise-*` routers read the pods' KV-cache events instead, and each pair measures what the guess costs.
