@@ -101,3 +101,8 @@ class TraceFileTests(unittest.TestCase):
         self.assertEqual(s["by_kind"], {"rag": 1, "single": 1})
         self.assertEqual(s["prompt_words"]["total"], 200)
         self.assertEqual(s["shared_prefix_share"], 0.3)
+
+    def test_stats_of_a_trace_whose_prompts_have_no_words(self):
+        # A workload with words: 0 writes prompts of no words; the share divided by their sum, which is zero.
+        s = stats([request("a", 0.0, content=""), request("b", 1.0, content="")])
+        self.assertEqual((s["prompt_words"]["total"], s["shared_prefix_share"]), (0, 0.0))

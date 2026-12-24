@@ -139,5 +139,5 @@ def stats(requests: list[Request]) -> dict:
         "groups": len({r.group for r in requests}),
         "prompt_words": {"p50": pct(words, 50), "p95": pct(words, 95), "max": max(words), "total": sum(words)},
         "max_tokens_total": sum(r.max_tokens for r in requests),
-        "shared_prefix_share": round(shared / sum(words), 3) if words else 0.0,
+        "shared_prefix_share": round(shared / sum(words), 3) if sum(words) else 0.0,
     }
