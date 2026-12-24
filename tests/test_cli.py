@@ -204,6 +204,21 @@ class CliTests(unittest.TestCase):
                 self.assertIn(flag + " must be", err)
                 self.assertFalse(out.exists())                       # refused before the replay, not after it
 
+    def test_infinite_run_settings_are_refused_before_anything_is_sent(self):
+        # inf is positive, so it passed: --ttft-slo-ms inf replayed the whole trace and then could not round the
+        # objective (OverflowError, nothing written), --timeout inf is no socket timeout at all (OverflowError in every
+        # request), and --speedup inf wrote "speedup": Infinity, which is not JSON to jq or any other reader.
+        from .fakes import FakeLLM
+        base = ["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x"]
+        for flag, value in (("--ttft-slo-ms", "inf"), ("--ttft-slo-ms", "1e999"), ("--timeout", "inf"), ("--speedup", "inf")):
+            with self.subTest(flag=flag, value=value):
+                out = self.d / f"{flag[2:]}-{value}.json"
+                code, _, err = quiet(base + [flag, value, "-o", str(out)])
+                self.assertEqual(code, 2, err)
+                self.assertIn(flag + " must be a finite number, got inf", err)
+                self.assertEqual(FakeLLM.bodies, [])
+                self.assertFalse(out.exists())
+
     def test_a_broken_cluster_file_is_refused_before_the_replay_not_after_it(self):
         from .fakes import FakeLLM
         for content in ("{not json", "[1, 2]", None):                    # None: the file does not exist

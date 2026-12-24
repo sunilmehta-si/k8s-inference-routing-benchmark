@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import http.client
 import json
+import math
 import sys
 import urllib.request
 from pathlib import Path
@@ -108,6 +109,10 @@ def _cmd_run(args) -> int:
     for flag, value, ok in (("--repeat", args.repeat, args.repeat >= 1), ("--speedup", args.speedup, args.speedup > 0),
                             ("--timeout", args.timeout, args.timeout > 0), ("--ttft-slo-ms", args.ttft_slo_ms, args.ttft_slo_ms > 0),
                             ("--workers", args.workers, args.workers >= 1)):
+        if math.isinf(value):
+            # Positive, so it passed: an infinite objective could not be rounded once the replay was over, an infinite
+            # timeout is not one a socket takes, and an infinite speedup is written as Infinity, which is not JSON.
+            raise ValueError(f"{flag} must be a finite number, got {value}")
         if not ok or value != value:                                   # value != value: NaN, which every comparison fails
             raise ValueError(f"{flag} must be {'at least 1' if flag in ('--repeat', '--workers') else 'positive'}, got {value}")
     requests = load(args.trace)
