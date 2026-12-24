@@ -14,6 +14,7 @@ prefix cache could skip.
 """
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass
 from pathlib import Path
@@ -60,6 +61,9 @@ def _number(data: dict, key: str, where: str, positive: bool = False) -> None:
     value = data.get(key)
     if key not in data or isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0 or (positive and value == 0):
         raise SpecError(f"{where}.{key} must be a number {'> 0' if positive else '>= 0'}")
+    # YAML reads .inf and .nan as numbers. NaN fails every comparison, so it passed "< 0" and the arrivals loop never ended.
+    if not math.isfinite(value):
+        raise SpecError(f"{where}.{key} must be a finite number, got {value}")
 
 
 def _require(data: dict, keys: tuple[str, ...], where: str) -> None:
@@ -87,8 +91,9 @@ def load_spec(path: str | Path) -> dict:
     for key in ("name", "seed", "duration_s", "max_tokens", "tenants"):
         if key not in spec:
             raise SpecError(f"{path}: missing '{key}'")
-    if isinstance(spec["duration_s"], bool) or not isinstance(spec["duration_s"], (int, float)) or spec["duration_s"] <= 0:
-        raise SpecError("duration_s must be a positive number of seconds")
+    duration = spec["duration_s"]
+    if isinstance(duration, bool) or not isinstance(duration, (int, float)) or not math.isfinite(duration) or duration <= 0:
+        raise SpecError("duration_s must be a positive, finite number of seconds")
     if Range.parse(spec["max_tokens"], "max_tokens").low < 1:
         raise SpecError("max_tokens must be at least 1: a trace may not ask for no output")
     if not isinstance(spec["tenants"], list) or not spec["tenants"]:
