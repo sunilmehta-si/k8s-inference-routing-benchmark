@@ -74,6 +74,26 @@ class TraceFileTests(unittest.TestCase):
             with self.assertRaisesRegex(TraceError, "no requests"):
                 load(path)
 
+    def test_a_line_separator_inside_a_prompt_does_not_end_the_request(self):
+        # A trace is one JSON object per line, and a line ends at "\n". str.splitlines also splits at U+2028, U+2029 and
+        # U+0085, which JSON allows unescaped inside a string (jq and JSON.stringify write them so): a prompt copied
+        # from a web page cut its request in two, "line 1: not JSON: Unterminated string".
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d, "t.jsonl")
+            lines = []
+            for id, at, content in (("a", 0.0, "one\u2028two three"), ("b", 1.0, "four\u0085five\u2029six")):
+                raw = json.loads(request(id, at, content=content).to_json())
+                lines.append(json.dumps(raw, ensure_ascii=False))
+            path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            a, b = load(path)
+            self.assertEqual((a.messages[0]["content"], b.messages[0]["content"]), ("one\u2028two three", "four\u0085five\u2029six"))
+            self.assertEqual((a.prompt_words, b.prompt_words), (3, 3))
+            path.write_text("\n".join(lines) + "\n{broken\n", encoding="utf-8")
+            with self.assertRaisesRegex(TraceError, "line 3: not JSON"):          # counted in lines of the file
+                load(path)
+            path.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")       # Windows line ends still read
+            self.assertEqual([r.id for r in load(path)], ["a", "b"])
+
     def test_stats_count_the_mix_and_the_repeated_text(self):
         reqs = [request("a", 0.0, content="w " * 100), request("b", 10.0, kind="rag", content="w " * 100, shared=60, group="doc")]
         s = stats(reqs)
