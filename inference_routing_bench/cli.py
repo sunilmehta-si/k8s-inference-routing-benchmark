@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import sys
 import urllib.request
@@ -87,8 +88,14 @@ def _scrape(targets: list[str], timeout: float = 10.0) -> dict[str, dict[str, fl
         name, sep, url = target.partition("=")
         if not sep or not url.startswith("http"):
             raise ValueError(f"--scrape wants NAME=http://host:port/metrics, got {target!r}")
-        with urllib.request.urlopen(url, timeout=timeout) as resp:          # noqa: S310 - in-cluster pod URLs given by the operator
-            out[name] = parse(resp.read().decode())
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as resp:      # noqa: S310 - in-cluster pod URLs given by the operator
+                out[name] = parse(resp.read().decode())
+        except http.client.HTTPException as exc:
+            # An answer cut short (IncompleteRead), a status line that is not HTTP, a port that is not a number: urllib
+            # lets these through as they are, and they are neither OSError nor ValueError. After the replay one of them
+            # was a traceback that lost the run; raised as an OSError it costs the pods' view, like any other failure.
+            raise OSError(f"{name}: {url}: {type(exc).__name__}: {exc}") from exc
     return out
 
 

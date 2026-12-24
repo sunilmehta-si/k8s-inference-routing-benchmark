@@ -15,6 +15,7 @@ class FakeLLM(BaseHTTPRequestHandler):
     status = 200              # answer with this status instead of streaming
     fail_after = None         # stream this many tokens, then an error event the way vLLM sends one
     first_chunk = None        # send this raw data line before the tokens
+    metrics_cut = False       # /metrics promises more bytes than it sends, like a pod that dies mid-answer
     seen: set = set()
     bodies: list = []
     lock = threading.Lock()
@@ -62,7 +63,7 @@ class FakeLLM(BaseHTTPRequestHandler):
                 f"vllm:prefix_cache_queries_total{{model_name=\"m\"}} {served * 100}\n"
                 f"vllm:prefix_cache_hits_total{{model_name=\"m\"}} {hits * 100}\n").encode()
         self.send_response(200)
-        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Length", str(len(data) + (500 if FakeLLM.metrics_cut else 0)))
         self.end_headers()
         self.wfile.write(data)
 
@@ -80,6 +81,7 @@ class RoomyServer(ThreadingHTTPServer):
 
 def start() -> tuple[ThreadingHTTPServer, str]:
     FakeLLM.seen, FakeLLM.bodies, FakeLLM.status, FakeLLM.fail_after, FakeLLM.first_chunk = set(), [], 200, None, None
+    FakeLLM.metrics_cut = False
     server = RoomyServer(("127.0.0.1", 0), FakeLLM)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, f"http://127.0.0.1:{server.server_port}"

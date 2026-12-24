@@ -147,6 +147,40 @@ class CliTests(unittest.TestCase):
         self.assertIn("after the run failed", run["pods_error"])
         self.assertEqual(len((self.d / "x.jsonl").read_text().splitlines()), run["trace"]["requests"])
 
+    def test_a_pod_whose_metrics_answer_is_cut_short_after_the_replay_keeps_the_measurements(self):
+        # A body shorter than its Content-Length is http.client.IncompleteRead, which is neither an OSError nor a
+        # ValueError: it passed the handler that keeps the run and ended the command in a traceback, nothing written.
+        from .fakes import FakeLLM
+        replay = client.run
+
+        def replay_then_cut_the_answer(*args, **kwargs):
+            measured = replay(*args, **kwargs)
+            FakeLLM.metrics_cut = True
+            return measured
+
+        with mock.patch.object(client, "run", side_effect=replay_then_cut_the_answer):
+            code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x",
+                                  "--speedup", "8", "--scrape", f"pod-0={self.url}/metrics", "-o", str(self.d / "x.json")])
+        self.assertEqual(code, 1, err)
+        self.assertIn("keeping the measurements", err)
+        run = load(self.d / "x.json")
+        self.assertEqual(run["summary"]["ok"], run["trace"]["requests"])
+        self.assertIn("pod-0", run["pods_error"])
+        self.assertIn("IncompleteRead", run["pods_error"])
+
+    def test_a_metrics_address_that_cannot_be_read_before_the_replay_is_a_usage_error(self):
+        from .fakes import FakeLLM
+        FakeLLM.metrics_cut = True
+        for target in (f"pod-0={self.url}/metrics", "pod-0=http://127.0.0.1:x/metrics"):      # the second: InvalidURL
+            with self.subTest(target=target):
+                FakeLLM.bodies.clear()
+                code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x",
+                                      "--speedup", "8", "--scrape", target, "-o", str(self.d / "y.json")])
+                self.assertEqual(code, 2, err)
+                self.assertIn("pod-0", err)
+                self.assertEqual(FakeLLM.bodies, [])                     # nothing was replayed
+                self.assertFalse((self.d / "y.json").exists())
+
     def test_a_dead_endpoint_fails_the_run_and_bad_input_is_a_usage_error(self):
         code, _, err = quiet(["run", "--url", "http://127.0.0.1:9", "--model", "m", "--trace", str(self.trace), "--mode", "x",
                               "--speedup", "8", "--timeout", "2", "-o", str(self.d / "x.json")])
