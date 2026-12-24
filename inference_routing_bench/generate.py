@@ -77,7 +77,12 @@ def _keys(data: dict, allowed: set[str], where: str) -> None:
 
 
 def load_spec(path: str | Path) -> dict:
-    spec = yaml.safe_load(Path(path).read_text())
+    try:
+        spec = yaml.safe_load(Path(path).read_text())
+    except yaml.YAMLError as exc:                  # not a ValueError, so the command line showed a traceback
+        mark, problem = getattr(exc, "problem_mark", None), getattr(exc, "problem", None)
+        where = f"line {mark.line + 1}, column {mark.column + 1}: " if mark else ""
+        raise SpecError(f"{path}: not YAML: {where}{problem or ' '.join(str(exc).split())}") from exc
     _keys(spec, SPEC_KEYS, str(path))
     for key in ("name", "seed", "duration_s", "max_tokens", "tenants"):
         if key not in spec:
