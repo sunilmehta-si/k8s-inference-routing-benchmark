@@ -73,6 +73,22 @@ class ClientTests(unittest.TestCase):
         r = client.run(self.url, "m", [req("b", 0.0)], lead_s=0.05)[0]
         self.assertEqual(r.error, "the server failed the stream: Internal server error")
 
+    def test_a_stream_that_stops_before_done_is_not_a_complete_answer(self):
+        # The server (or a proxy in front of it) closed the connection after two of five tokens. With no chunked
+        # framing to break, the client saw a clean end of stream and counted the request as answered.
+        from inference_routing_bench import metrics
+        FakeLLM.cut_after = 2
+        r = client.run(self.url, "m", [req("a", 0.0)], lead_s=0.05)[0]
+        self.assertEqual((r.status, r.output_chunks), (200, 2))
+        self.assertFalse(r.ok)
+        self.assertEqual(r.error, "the stream ended before [DONE], after 2 content chunks")
+        self.assertEqual((metrics.summarize([r])["errors"], metrics.summarize([r])["goodput"]), (1, 0.0))
+        FakeLLM.cut_after = 0                                    # cut before any token: still the older message
+        r = client.run(self.url, "m", [req("b", 0.0)], lead_s=0.05)[0]
+        self.assertEqual(r.error, "the stream ended without a content token")
+        FakeLLM.cut_after = None                                 # a whole stream ends with [DONE] and stays a success
+        self.assertTrue(client.run(self.url, "m", [req("c", 0.0)], lead_s=0.05)[0].ok)
+
     def test_a_malformed_chunk_fails_its_request_and_not_the_run(self):
         FakeLLM.first_chunk = b"null"                            # valid JSON, not an object: .get() raised and ended the run
         a, b = client.run(self.url, "m", [req("a", 0.0), req("b", 0.05)], lead_s=0.05)

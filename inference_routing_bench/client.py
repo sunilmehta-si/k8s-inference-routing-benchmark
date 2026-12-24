@@ -89,12 +89,14 @@ def _send(endpoint: _Endpoint, req: Request, model: str, start: float, scheduled
             result.error = resp.read(300).decode(errors="replace").strip() or resp.reason
             result.e2e_s = round(time.monotonic() - sent, 4)
             return result
+        done = False
         for raw in resp:
             line = raw.strip()
             if not line.startswith(b"data:"):
                 continue
             data = line[5:].strip()
             if data == b"[DONE]":
+                done = True
                 break
             chunk = json.loads(data)
             if not isinstance(chunk, dict):
@@ -125,6 +127,10 @@ def _send(endpoint: _Endpoint, req: Request, model: str, start: float, scheduled
         result.e2e_s = round(time.monotonic() - sent, 4)
         if result.ttft_s is None and result.error is None:
             result.error = "the stream ended without a content token"
+        elif not done and result.error is None:
+            # A stream ends with "data: [DONE]". A connection closed before it (a pod killed, a proxy's timeout) reads
+            # as a plain end of stream unless chunked framing happens to break, and the cut answer counted as a success.
+            result.error = f"the stream ended before [DONE], after {result.output_chunks} content chunks"
     except (OSError, http.client.HTTPException, ValueError, socket.timeout) as exc:
         result.status = 0 if result.status == 200 or not result.status else result.status
         result.error = f"{type(exc).__name__}: {exc}"[:300]
