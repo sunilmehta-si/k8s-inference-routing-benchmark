@@ -1,5 +1,6 @@
 # The model servers every router is measured against: REPLICAS simulated vLLM pods behind one Service, and one
-# vLLM render server that tokenizes for all of them. ${VARS} come from deploy/versions.env and scripts/deploy-servers.sh.
+# vLLM render server that tokenizes for all of them. ${VARS} come from deploy/versions.env and
+# scripts/deploy-servers.sh.
 #
 # Latency follows the simulator's "8B-class model on H100, balanced load" profile with the per-token calculator:
 # prefill costs 30 ms plus 0.25 ms per prompt token that is not already in the prefix cache, decode 12 ms per
