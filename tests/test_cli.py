@@ -85,6 +85,24 @@ class CliTests(unittest.TestCase):
         with self.assertRaisesRegex(ResultsError, "schema"):
             load(self.d / "old.json")
 
+    def test_a_json_file_that_is_not_a_result_is_refused_by_name(self):
+        # `irb report runs/*.json` also picks up whatever else is in the folder. A file holding a list (the one
+        # `irb versions --json` writes) or null was an AttributeError traceback from report, compare and chart.
+        path = self.d / "a.json"
+        quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "a", "--speedup", "8", "-o", str(path)])
+        good = json.loads(path.read_text())
+        other = self.d / "versions.json"
+        for content, message in (("[{\"name\": \"KIND_VERSION\"}]", "versions.json: not a result: a JSON list"),
+                                 ("null", "versions.json: not a result: a JSON null"),
+                                 (json.dumps({**good, "summary": "fast"}), "versions.json: 'summary' is not an object"),
+                                 (json.dumps({**good, "trace": [1]}), "versions.json: 'trace' is not an object")):
+            other.write_text(content)
+            for command in (["report"], ["compare"], ["chart", "--title", "t", "-o", str(self.d / "c.svg")]):
+                with self.subTest(content=content[:20], command=command[0]):
+                    code, _, err = quiet([command[0], str(path), str(other), *command[1:]])
+                    self.assertEqual(code, 2, err)
+                    self.assertIn(message, err)
+
     def test_repeats_of_a_router_are_reported_as_median_and_range(self):
         paths = []
         for n, (p50, p95) in enumerate([(100.0, 700.0), (140.0, 900.0), (120.0, 650.0)], start=1):

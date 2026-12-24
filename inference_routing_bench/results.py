@@ -50,11 +50,18 @@ def load(path: str | Path) -> dict:
         run = json.loads(Path(path).read_text())
     except ValueError as exc:
         raise ResultsError(f"{path}: not JSON: {exc}") from exc
+    # Any JSON parses: a list or null has no .get, and a section that is not an object fails wherever it is first read.
+    if not isinstance(run, dict):
+        kind = {list: "list", str: "string", type(None): "null", bool: "boolean"}.get(type(run), "number")
+        raise ResultsError(f"{path}: not a result: a JSON {kind}, not an object")
     if run.get("schema") != SCHEMA:
         raise ResultsError(f"{path}: result schema {run.get('schema')!r}, this version reads {SCHEMA}")
     for key in ("mode", "trace", "summary", "by_kind"):
         if key not in run:
             raise ResultsError(f"{path}: missing '{key}'")
+    for key in ("trace", "summary", "by_kind"):
+        if not isinstance(run[key], dict):
+            raise ResultsError(f"{path}: '{key}' is not an object")
     return run
 
 
