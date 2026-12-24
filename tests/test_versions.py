@@ -327,6 +327,16 @@ class CliTests(unittest.TestCase):
         self.assertEqual({r["status"] for r in rows}, {"major behind"})
         self.assertEqual({(r["ready"], r["ready_published"]) for r in rows}, {(None, None)})
 
+    def test_the_json_rows_land_in_a_folder_that_did_not_exist(self):
+        # -o makes its folder; --json did not, and it is written first: `irb versions -o out/pins.md --json out/pins.json`
+        # in a fresh checkout looked every release up and then wrote neither file.
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            code, _, err = self.run_cli("--json", f"{d}/out/pins.json", "-o", f"{d}/out/pins.md", published=date.today() - timedelta(days=30))
+            self.assertEqual(code, 0, err)
+            self.assertEqual(len(json.loads(Path(d, "out/pins.json").read_text())), len(COMPONENTS) + 1)
+            self.assertIn("## Pinned versions", Path(d, "out/pins.md").read_text())
+
 
 if __name__ == "__main__":
     unittest.main()
