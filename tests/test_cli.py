@@ -271,6 +271,24 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(FakeLLM.bodies, [])                     # nothing was sent, so nothing was lost
                 self.assertFalse((self.d / "x.json").exists())
 
+    def test_an_output_that_cannot_be_written_is_refused_before_the_replay_not_after_it(self):
+        # -o runs (the folder, not a file in it) replayed the whole trace and then failed to write: every measurement
+        # lost. --raw the same way left the result written and the command failing without its summary line.
+        from .fakes import FakeLLM
+        folder = self.d / "runs"
+        folder.mkdir()
+        base = ["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x", "--speedup", "8"]
+        for extra, named in ((["-o", str(folder)], "--output"),
+                             (["-o", str(self.trace / "x.json")], "--output"),            # its folder is a file
+                             (["-o", str(self.d / "x.json"), "--raw", str(folder)], "--raw")):
+            with self.subTest(extra=extra):
+                FakeLLM.bodies.clear()
+                code, _, err = quiet(base + extra)
+                self.assertEqual(code, 2, err)
+                self.assertIn(named, err)
+                self.assertEqual(FakeLLM.bodies, [])                     # nothing was sent, so nothing was lost
+                self.assertFalse((self.d / "x.json").exists())
+
     def test_the_raw_measurements_land_in_a_folder_that_did_not_exist(self):
         raw = self.d / "new" / "dir" / "raw.jsonl"
         code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x",
