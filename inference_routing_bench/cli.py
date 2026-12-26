@@ -5,6 +5,7 @@ import argparse
 import http.client
 import json
 import math
+import os
 import sys
 import urllib.request
 from pathlib import Path
@@ -89,6 +90,9 @@ def _scrape(targets: list[str], timeout: float = 10.0) -> dict[str, dict[str, fl
         name, sep, url = target.partition("=")
         if not sep or not url.startswith("http"):
             raise ValueError(f"--scrape wants NAME=http://host:port/metrics, got {target!r}")
+        if name in out:
+            # The later one replaced the earlier: one pod fewer in the result, and a hit rate and balance without it.
+            raise ValueError(f"--scrape names {name!r} twice; every pod needs its own name")
         try:
             with urllib.request.urlopen(url, timeout=timeout) as resp:      # noqa: S310 - in-cluster pod URLs given by the operator
                 out[name] = parse(resp.read().decode())
@@ -120,6 +124,19 @@ def _cmd_run(args) -> int:
     cluster = json.loads(Path(args.cluster).read_text()) if args.cluster else None
     if cluster is not None and not isinstance(cluster, dict):
         raise ValueError(f"--cluster {args.cluster}: expected a JSON object describing the cluster")
+    # Also before the replay: a result that cannot be written (-o naming a folder, a folder that is a file or may not
+    # be written to) was only found out once the trace had been replayed, and the measurements went with it.
+    for flag, path in (("--output", Path(args.output)), ("--raw", Path(args.raw) if args.raw else None)):
+        if path is None:
+            continue
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise ValueError(f"{flag} {path}: its folder cannot be made: {exc.strerror or exc}") from exc
+        if path.is_dir():
+            raise ValueError(f"{flag} {path}: is a folder, not a file")
+        if not os.access(path if path.exists() else path.parent, os.W_OK):
+            raise ValueError(f"{flag} {path}: cannot be written")
     before = _scrape(args.scrape)
     print(f"irb: replaying {len(requests):,} requests against {args.url} as '{args.mode}'", file=sys.stderr)
     measured = client.run(args.url, args.model, requests, speedup=args.speedup, timeout=args.timeout, workers=args.workers)

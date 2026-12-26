@@ -1,7 +1,8 @@
 # Five minutes of traffic in which almost nothing repeats: a batch job of one-off prompts carrying most of the load,
 # and one small support assistant whose chat turns are the only repeated text. About the same request rate as
-# chat-rag-mix, but a fifth of the shared prefix. This is the control: a router that scores prefixes has little to
-# find here, so any gain it still shows comes from somewhere else, and any cost it carries shows undiluted.
+# chat-rag-mix, but 3% of its prompt words were sent before, against 86%. This is the control: a router that scores
+# prefixes has little to find here, so any gain it still shows comes from somewhere else, and any cost it carries
+# shows undiluted.
 name: one-off-heavy
 seed: 11
 duration_s: 300

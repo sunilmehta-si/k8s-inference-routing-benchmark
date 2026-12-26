@@ -199,6 +199,25 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(FakeLLM.bodies, [])                     # nothing was replayed
                 self.assertFalse((self.d / "y.json").exists())
 
+    def test_two_pods_given_the_same_name_are_refused_before_the_replay(self):
+        # The second --scrape pod-0=... replaced the first: the result counted one pod, its hit rate was that pod's
+        # alone and its balance a perfect 1.0, whatever the other pod had served.
+        from .fakes import FakeLLM
+        pod, pod_url = start()
+        self.addCleanup(pod.shutdown)
+        code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x", "--speedup", "8",
+                              "--scrape", f"pod-0={self.url}/metrics", "--scrape", f"pod-0={pod_url}/metrics",
+                              "-o", str(self.d / "x.json")])
+        self.assertEqual(code, 2, err)
+        self.assertIn("--scrape names 'pod-0' twice", err)
+        self.assertEqual(FakeLLM.bodies, [])
+        self.assertFalse((self.d / "x.json").exists())
+        code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x", "--speedup", "8",
+                              "--scrape", f"pod-0={self.url}/metrics", "--scrape", f"pod-1={pod_url}/metrics",
+                              "-o", str(self.d / "x.json")])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(load(self.d / "x.json")["pods"]["pods"], 2)
+
     def test_a_dead_endpoint_fails_the_run_and_bad_input_is_a_usage_error(self):
         code, _, err = quiet(["run", "--url", "http://127.0.0.1:9", "--model", "m", "--trace", str(self.trace), "--mode", "x",
                               "--speedup", "8", "--timeout", "2", "-o", str(self.d / "x.json")])
@@ -249,6 +268,24 @@ class CliTests(unittest.TestCase):
                 code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x",
                                       "--speedup", "8", "--cluster", str(path), "-o", str(self.d / "x.json")])
                 self.assertEqual(code, 2, err)
+                self.assertEqual(FakeLLM.bodies, [])                     # nothing was sent, so nothing was lost
+                self.assertFalse((self.d / "x.json").exists())
+
+    def test_an_output_that_cannot_be_written_is_refused_before_the_replay_not_after_it(self):
+        # -o runs (the folder, not a file in it) replayed the whole trace and then failed to write: every measurement
+        # lost. --raw the same way left the result written and the command failing without its summary line.
+        from .fakes import FakeLLM
+        folder = self.d / "runs"
+        folder.mkdir()
+        base = ["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x", "--speedup", "8"]
+        for extra, named in ((["-o", str(folder)], "--output"),
+                             (["-o", str(self.trace / "x.json")], "--output"),            # its folder is a file
+                             (["-o", str(self.d / "x.json"), "--raw", str(folder)], "--raw")):
+            with self.subTest(extra=extra):
+                FakeLLM.bodies.clear()
+                code, _, err = quiet(base + extra)
+                self.assertEqual(code, 2, err)
+                self.assertIn(named, err)
                 self.assertEqual(FakeLLM.bodies, [])                     # nothing was sent, so nothing was lost
                 self.assertFalse((self.d / "x.json").exists())
 
@@ -336,3 +373,54 @@ class DatasetCommandTests(unittest.TestCase):
             self.assertIn("would not replace: precise-active-p2-r1.json, precise-active-p2-r2.json", err)
             self.assertEqual((results / "x" / "README.md").read_text(), readme)       # left as it was
             self.assertEqual(assemble("prefix-active-p2,precise-active-p2")[0], 0)    # the same set again is fine
+
+    def test_a_router_whose_name_begins_another_routers_gets_only_its_own_files(self):
+        # The files were found with the pattern <mode>-r*.json, and prefix-r*.json also matches prefix-running-r1.json:
+        # a dataset of `prefix` and `prefix-running` was refused for `prefix` having twice its runs.
+        with tempfile.TemporaryDirectory() as d:
+            src, results = Path(d) / "artifact", Path(d) / "results"
+            src.mkdir()
+            for source, mode in (("prefix-active-p2", "prefix"), ("precise-active-p2", "prefix-running")):
+                for r in (1, 2):
+                    run = load(self.ROOT / "results/precise-p2" / f"{source}-r{r}.json")
+                    run["mode"] = mode
+                    (src / f"{mode}-r{r}.json").write_text(json.dumps(run))
+            (src / "prefix-rerun.json").write_text("{}")                  # not a <mode>-rN.json name: not a run of `prefix`
+            err = io.StringIO()
+            with redirect_stderr(err):
+                code = main(["dataset", "x", "--from", str(src), "--modes", "prefix,prefix-running", "--title", "t",
+                             "--repeats", "2", "--results-dir", str(results)])
+            self.assertEqual(code, 0, err.getvalue())
+            self.assertEqual(sorted(p.name for p in (results / "x").glob("*.json")),
+                             ["prefix-r1.json", "prefix-r2.json", "prefix-running-r1.json", "prefix-running-r2.json"])
+            self.assertIn("| Metric | prefix | prefix-running |", (results / "x" / "README.md").read_text())
+
+    def test_a_file_whose_repeat_is_not_its_names_number_is_refused(self):
+        # The copy was named after the repeat inside the file, whatever the file was called: precise-active-p2-r2.json
+        # holding repeat 7 became -r7.json in the dataset, and a result with no repeat at all was a KeyError traceback.
+        with tempfile.TemporaryDirectory() as d:
+            src, results = Path(d) / "artifact", Path(d) / "results"
+            src.mkdir(); self.artifact(src)
+            def assemble():
+                err = io.StringIO()
+                with redirect_stderr(err):
+                    code = main(["dataset", "x", "--from", str(src), "--modes", "prefix-active-p2,precise-active-p2", "--title", "t",
+                                 "--repeats", "2", "--run-url", "https://example.test/runs/1", "--results-dir", str(results)])
+                return code, err.getvalue()
+            second = src / "precise-active-p2-r2.json"
+            run = json.loads(second.read_text())
+            second.write_text(json.dumps({**run, "repeat": 7}))
+            code, err = assemble()
+            self.assertEqual(code, 2, err)
+            self.assertIn("precise-active-p2-r2.json: holds repeat 7, not 2", err)
+            self.assertFalse((results / "x").exists())
+            second.write_text(json.dumps({k: v for k, v in run.items() if k != "repeat"}))
+            code, err = assemble()
+            self.assertEqual(code, 2, err)
+            self.assertIn("precise-active-p2-r2.json: holds repeat 1, not 2", err)     # no repeat reads as 1, as it does everywhere
+            first = src / "precise-active-p2-r1.json"
+            first.write_text(json.dumps({k: v for k, v in json.loads(first.read_text()).items() if k != "repeat"}))
+            second.write_text(json.dumps(run))
+            code, err = assemble()
+            self.assertEqual(code, 0, err)
+            self.assertEqual(load(results / "x" / "precise-active-p2-r1.json")["repeat"], 1)

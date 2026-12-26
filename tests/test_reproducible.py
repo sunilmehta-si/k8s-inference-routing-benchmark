@@ -33,11 +33,11 @@ class ReproducibleTraceTests(unittest.TestCase):
         self.assertEqual(s["requests"], 1672)                                  # docs/methodology.md
         self.assertEqual(s["shared_prefix_share"], 0.856)                      # README: 86% of prompt text
 
-    def test_the_control_workload_shares_a_fifth_of_the_prefix_text(self):
+    def test_the_control_workload_shares_almost_none_of_the_prefix_text(self):
         s = stats(generate(load_spec(ROOT / "workloads/one-off-heavy.yaml")))
         self.assertEqual(s["requests"], 1472)                              # the README's traces table
         self.assertEqual(round(s["rate_per_s"], 1), 4.9)
-        self.assertLess(s["shared_prefix_share"], 0.2)                     # against 0.86 for chat-rag-mix
+        self.assertEqual(s["shared_prefix_share"], 0.03)                   # against 0.86 for chat-rag-mix
         self.assertGreater(s["by_kind"]["single"] / s["requests"], 0.9)    # almost all one-off prompts
         self.assertNotIn("rag", s["by_kind"])
 
@@ -80,3 +80,18 @@ class DocumentedTraceTableTests(unittest.TestCase):
         self.assertEqual(int(m.group(2).replace(",", "")), round(high, -2))
         self.assertIn(f"({control['requests']} requests), but {control['one_off']} of them one-off", text)
         self.assertIn(f"{control['shared']} of its prompt words were sent before, against {mix['shared']}", text.replace("\n", " "))
+
+    def test_each_workload_files_own_header(self):
+        # Every spec opens with a comment saying what its trace is. They said "a fifth of the shared prefix" for a trace
+        # that shares 3% against 86%, "a third of the rate" for one at under a quarter, and prompts up to 2,500 words
+        # where the longest has 2,619 and the methodology says 2,600.
+        def header(name):
+            lines = (ROOT / "workloads" / f"{name}.yaml").read_text().splitlines()
+            return " ".join(line.lstrip("# ") for line in lines if line.startswith("#"))
+        mix, control, smoke = self.facts("chat-rag-mix"), self.facts("one-off-heavy"), self.facts("smoke")
+        low, high = mix["words"]
+        self.assertIn(f"prompts of {low:,}-{round(high, -2):,} words", header("chat-rag-mix"))
+        self.assertIn(f"{control['shared']} of its prompt words were sent before, against {mix['shared']}", header("one-off-heavy"))
+        self.assertIn(f"{smoke['requests']} requests, {smoke['rate'][:-2]} a second against {mix['rate'][:-2]}", header("smoke"))
+        self.assertEqual(round(float(mix["rate"][:-2]) / float(smoke["rate"][:-2])), 4)        # "about a quarter of the rate"
+        self.assertIn("about a quarter of the rate", header("smoke"))

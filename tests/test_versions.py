@@ -61,6 +61,23 @@ class CompareTests(unittest.TestCase):
         with self.assertRaisesRegex(VersionsError, "tag"):
             pinned_version("ghcr.io/llm-d/llm-d-inference-sim@sha256:" + "0" * 64)   # a digest alone names no release
 
+    def test_an_image_pinned_at_a_release_candidate_is_not_read_as_the_final_release(self):
+        # The x.y.z was cut out of the tag and the rest dropped: an image at v0.34.0rc1 read as v0.34.0 and was reported
+        # current once v0.34.0 was out, where the same pin written as a plain version (v1.0.0-rc.1) is "unknown".
+        digest = "@sha256:" + "0" * 64
+        for tag in ("v0.34.0rc1", "v1.0.0-rc.1", "v1.41.0-beta", "v2.0.0-alpha.2", "v2.0.0b1", "v1.0.0-RC2"):
+            with self.subTest(tag=tag):
+                self.assertEqual(pinned_version("docker.io/vllm/vllm-openai-cpu:" + tag + digest), tag)
+        self.assertEqual(pinned_version("docker.io/envoyproxy/envoy:distroless-v1.41.0-rc.2" + digest), "v1.41.0-rc.2")
+        for tag in ("3.12.12-bookworm", "3.12.12-alpine3.22", "3.12.12-slim-bookworm", "3.12.12-builder"):
+            with self.subTest(tag=tag):                                          # a variant of the image is not a pre-release
+                self.assertEqual(pinned_version("docker.io/library/python:" + tag + digest), "3.12.12")
+        pins = {k: "v1.0.0" for k in COMPONENTS} | {"RENDER_IMAGE": "docker.io/vllm/vllm-openai-cpu:v1.0.0rc3" + digest}
+        rows = {r.name: r for r in report(pins, fetch=lambda repo: Release("v1.0.0", date(2026, 10, 1)), today=TODAY)}
+        self.assertEqual((rows["RENDER_IMAGE"].pinned, rows["RENDER_IMAGE"].status), ("v1.0.0rc3", "unknown"))
+        self.assertTrue(rows["RENDER_IMAGE"].adoptable_now(TODAY))               # the final release is out and old enough
+        self.assertEqual(rows["KIND_VERSION"].status, "current")
+
 
 class GithubApiTests(unittest.TestCase):
     LATEST = {"tag_name": "v1.2.3", "published_at": "2026-10-20T08:00:00Z"}
