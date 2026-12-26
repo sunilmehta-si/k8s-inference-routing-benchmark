@@ -1,6 +1,6 @@
 # Five minutes of traffic for a small shared LLM service: a support assistant with chat sessions and RAG over its
 # help-centre articles, a legal team asking questions about long contracts, and a batch job with one-off prompts.
-# About 5-6 requests a second, prompts of 400-2,500 words; most prompt text repeats (system prompts, documents,
+# About 5-6 requests a second, prompts of 400-2,600 words; most prompt text repeats (system prompts, documents,
 # conversation history), which is what prefix-cache-aware routing can exploit.
 name: chat-rag-mix
 seed: 7
