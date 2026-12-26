@@ -28,13 +28,17 @@ def assemble(source: Path, dest: Path, modes: list[str], title: str, report_titl
         # a name that does not end in a number (prefix-rerun.json) was a bare "invalid literal for int()".
         name = re.compile(re.escape(mode) + r"-r(\d+)\.json")
         numbered = [(int(m.group(1)), p) for p in (source.iterdir() if source.is_dir() else ()) if (m := name.fullmatch(p.name))]
-        files = [p for _, p in sorted(numbered)]
-        if len(files) != repeats:
-            raise ResultsError(f"{mode}: {len(files)} result files in {source}, expected {repeats}")
-        for f in files:
+        if len(numbered) != repeats:
+            raise ResultsError(f"{mode}: {len(numbered)} result files in {source}, expected {repeats}")
+        for number, f in sorted(numbered):
             run = load(f)
             if run["mode"] != mode:
                 raise ResultsError(f"{f}: holds a run of {run['mode']!r}, not {mode!r}")
+            # The copy is named after the repeat, and compare pairs runs by it: a file renamed without its content (or
+            # the other way round) landed under another number. A result without one is repeat 1, as everywhere else.
+            if run.get("repeat", 1) != number:
+                raise ResultsError(f"{f}: holds repeat {run.get('repeat', 1)!r}, not {number}")
+            run["repeat"] = number
             if run_url:
                 run["run_url"] = run_url
             if not run.get("run_url"):

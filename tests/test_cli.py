@@ -394,3 +394,33 @@ class DatasetCommandTests(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in (results / "x").glob("*.json")),
                              ["prefix-r1.json", "prefix-r2.json", "prefix-running-r1.json", "prefix-running-r2.json"])
             self.assertIn("| Metric | prefix | prefix-running |", (results / "x" / "README.md").read_text())
+
+    def test_a_file_whose_repeat_is_not_its_names_number_is_refused(self):
+        # The copy was named after the repeat inside the file, whatever the file was called: precise-active-p2-r2.json
+        # holding repeat 7 became -r7.json in the dataset, and a result with no repeat at all was a KeyError traceback.
+        with tempfile.TemporaryDirectory() as d:
+            src, results = Path(d) / "artifact", Path(d) / "results"
+            src.mkdir(); self.artifact(src)
+            def assemble():
+                err = io.StringIO()
+                with redirect_stderr(err):
+                    code = main(["dataset", "x", "--from", str(src), "--modes", "prefix-active-p2,precise-active-p2", "--title", "t",
+                                 "--repeats", "2", "--run-url", "https://example.test/runs/1", "--results-dir", str(results)])
+                return code, err.getvalue()
+            second = src / "precise-active-p2-r2.json"
+            run = json.loads(second.read_text())
+            second.write_text(json.dumps({**run, "repeat": 7}))
+            code, err = assemble()
+            self.assertEqual(code, 2, err)
+            self.assertIn("precise-active-p2-r2.json: holds repeat 7, not 2", err)
+            self.assertFalse((results / "x").exists())
+            second.write_text(json.dumps({k: v for k, v in run.items() if k != "repeat"}))
+            code, err = assemble()
+            self.assertEqual(code, 2, err)
+            self.assertIn("precise-active-p2-r2.json: holds repeat 1, not 2", err)     # no repeat reads as 1, as it does everywhere
+            first = src / "precise-active-p2-r1.json"
+            first.write_text(json.dumps({k: v for k, v in json.loads(first.read_text()).items() if k != "repeat"}))
+            second.write_text(json.dumps(run))
+            code, err = assemble()
+            self.assertEqual(code, 0, err)
+            self.assertEqual(load(results / "x" / "precise-active-p2-r1.json")["repeat"], 1)
