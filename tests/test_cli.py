@@ -373,3 +373,24 @@ class DatasetCommandTests(unittest.TestCase):
             self.assertIn("would not replace: precise-active-p2-r1.json, precise-active-p2-r2.json", err)
             self.assertEqual((results / "x" / "README.md").read_text(), readme)       # left as it was
             self.assertEqual(assemble("prefix-active-p2,precise-active-p2")[0], 0)    # the same set again is fine
+
+    def test_a_router_whose_name_begins_another_routers_gets_only_its_own_files(self):
+        # The files were found with the pattern <mode>-r*.json, and prefix-r*.json also matches prefix-running-r1.json:
+        # a dataset of `prefix` and `prefix-running` was refused for `prefix` having twice its runs.
+        with tempfile.TemporaryDirectory() as d:
+            src, results = Path(d) / "artifact", Path(d) / "results"
+            src.mkdir()
+            for source, mode in (("prefix-active-p2", "prefix"), ("precise-active-p2", "prefix-running")):
+                for r in (1, 2):
+                    run = load(self.ROOT / "results/precise-p2" / f"{source}-r{r}.json")
+                    run["mode"] = mode
+                    (src / f"{mode}-r{r}.json").write_text(json.dumps(run))
+            (src / "prefix-rerun.json").write_text("{}")                  # not a <mode>-rN.json name: not a run of `prefix`
+            err = io.StringIO()
+            with redirect_stderr(err):
+                code = main(["dataset", "x", "--from", str(src), "--modes", "prefix,prefix-running", "--title", "t",
+                             "--repeats", "2", "--results-dir", str(results)])
+            self.assertEqual(code, 0, err.getvalue())
+            self.assertEqual(sorted(p.name for p in (results / "x").glob("*.json")),
+                             ["prefix-r1.json", "prefix-r2.json", "prefix-running-r1.json", "prefix-running-r2.json"])
+            self.assertIn("| Metric | prefix | prefix-running |", (results / "x" / "README.md").read_text())

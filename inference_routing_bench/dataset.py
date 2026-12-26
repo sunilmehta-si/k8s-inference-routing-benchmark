@@ -6,6 +6,7 @@ and twice the hand version disagreed with the tests on order or title. This is t
 """
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -23,7 +24,11 @@ def assemble(source: Path, dest: Path, modes: list[str], title: str, report_titl
     file is an error before anything is written."""
     runs = []
     for mode in modes:
-        files = sorted(source.glob(f"{mode}-r*.json"), key=lambda p: int(p.stem.rsplit("-r", 1)[1]))
+        # Matched whole, not globbed: `prefix-r*.json` also takes prefix-running-r1.json, a run of another router, and
+        # a name that does not end in a number (prefix-rerun.json) was a bare "invalid literal for int()".
+        name = re.compile(re.escape(mode) + r"-r(\d+)\.json")
+        numbered = [(int(m.group(1)), p) for p in (source.iterdir() if source.is_dir() else ()) if (m := name.fullmatch(p.name))]
+        files = [p for _, p in sorted(numbered)]
         if len(files) != repeats:
             raise ResultsError(f"{mode}: {len(files)} result files in {source}, expected {repeats}")
         for f in files:
