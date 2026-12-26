@@ -199,6 +199,25 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(FakeLLM.bodies, [])                     # nothing was replayed
                 self.assertFalse((self.d / "y.json").exists())
 
+    def test_two_pods_given_the_same_name_are_refused_before_the_replay(self):
+        # The second --scrape pod-0=... replaced the first: the result counted one pod, its hit rate was that pod's
+        # alone and its balance a perfect 1.0, whatever the other pod had served.
+        from .fakes import FakeLLM
+        pod, pod_url = start()
+        self.addCleanup(pod.shutdown)
+        code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x", "--speedup", "8",
+                              "--scrape", f"pod-0={self.url}/metrics", "--scrape", f"pod-0={pod_url}/metrics",
+                              "-o", str(self.d / "x.json")])
+        self.assertEqual(code, 2, err)
+        self.assertIn("--scrape names 'pod-0' twice", err)
+        self.assertEqual(FakeLLM.bodies, [])
+        self.assertFalse((self.d / "x.json").exists())
+        code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x", "--speedup", "8",
+                              "--scrape", f"pod-0={self.url}/metrics", "--scrape", f"pod-1={pod_url}/metrics",
+                              "-o", str(self.d / "x.json")])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(load(self.d / "x.json")["pods"]["pods"], 2)
+
     def test_a_dead_endpoint_fails_the_run_and_bad_input_is_a_usage_error(self):
         code, _, err = quiet(["run", "--url", "http://127.0.0.1:9", "--model", "m", "--trace", str(self.trace), "--mode", "x",
                               "--speedup", "8", "--timeout", "2", "-o", str(self.d / "x.json")])

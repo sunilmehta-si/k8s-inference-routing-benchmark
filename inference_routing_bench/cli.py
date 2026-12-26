@@ -89,6 +89,9 @@ def _scrape(targets: list[str], timeout: float = 10.0) -> dict[str, dict[str, fl
         name, sep, url = target.partition("=")
         if not sep or not url.startswith("http"):
             raise ValueError(f"--scrape wants NAME=http://host:port/metrics, got {target!r}")
+        if name in out:
+            # The later one replaced the earlier: one pod fewer in the result, and a hit rate and balance without it.
+            raise ValueError(f"--scrape names {name!r} twice; every pod needs its own name")
         try:
             with urllib.request.urlopen(url, timeout=timeout) as resp:      # noqa: S310 - in-cluster pod URLs given by the operator
                 out[name] = parse(resp.read().decode())
