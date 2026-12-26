@@ -51,6 +51,22 @@ All notable changes to this project. The format follows [Keep a Changelog](https
   there at once and without a message (cluster runs 49379210325 and 50583983852), most often for round-robin.
 - A run records its router's whole description, not the first line of it, and passes it to the client Job as an
   environment variable rather than inside the Job's shell script.
+- Every chart: the "p50 / p95" label of the router with the worst tail ran on under the prefix-cache bar, drawn over
+  it. The README's first chart read "88 / 7" for 88 / 752. The bars are scaled so every label ends before that
+  column, and the 17 committed charts are drawn again from the same runs; no number changes.
+- `irb dataset` took the runs of a router whose name begins with another's (`prefix-r*.json` matches
+  `prefix-running-r1.json`), and wrote a file holding repeat 7 named `-r2.json` as `-r7.json`. Files are matched
+  whole, and one that holds another repeat than its name says is refused.
+- `irb run` checks that `-o` and `--raw` can be written before the replay; a folder or a read-only path lost the run
+  after it. Two `--scrape` targets with one name are refused: the second replaced the first, and the result recorded
+  one pod.
+- A `usage` count the server sends as text fails its request. It went through the replay and ended the run in a
+  TypeError with nothing written.
+- `irb versions` read an image pinned at a release candidate (`v0.34.0rc1`) as the final release and called it
+  current.
+- The workload files' headers state the numbers their traces have: in `one-off-heavy` 3% of the prompt words were sent
+  before, against 86% in `chat-rag-mix`, where the header said a fifth of the shared prefix; `smoke` runs at a quarter
+  of the rate, not a third. A test reads the headers against the traces.
 
 ### Tests
 - The README's traces table (rates, 40 documents, 94% one-off, 3% shared) and the methodology's workload numbers are
