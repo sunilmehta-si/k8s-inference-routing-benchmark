@@ -48,7 +48,10 @@ NOT_COMPARED = {
     "HELM_SHA256_LINUX_AMD64": "the checksum of the pinned download",
 }
 SEMVER = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
-TAG_VERSION = re.compile(r"v?\d+\.\d+\.\d+")
+# The release inside an image tag, with the pre-release marker that follows it when there is one (v0.34.0rc1,
+# v1.0.0-rc.1, 2.0.0b1): cut down to x.y.z, a pin at a release candidate read as the final release. A variant of the
+# image (-slim-bookworm, -alpine3.22) is not part of the version.
+TAG_VERSION = re.compile(r"v?\d+\.\d+\.\d+(?:(?:[-.]?(?:rc|alpha|beta)[-.]?\d*|[ab]\d+)(?![a-z]))?", re.IGNORECASE)
 MIN_RELEASE_AGE_DAYS = 14
 
 
@@ -101,7 +104,8 @@ def read_pins(path: Path = VERSIONS) -> dict[str, str]:
 
 def pinned_version(value: str) -> str:
     """The release a pin names. For an image reference (registry/name:tag@sha256:...) it is the x.y.z inside the tag:
-    `distroless-v1.33.2` is Envoy v1.33.2 and `3.12.12-slim-bookworm` is CPython 3.12.12. Else the value itself."""
+    `distroless-v1.33.2` is Envoy v1.33.2 and `3.12.12-slim-bookworm` is CPython 3.12.12; a pre-release keeps its
+    marker (`v0.34.0rc1`), so it is not taken for the release it precedes. Else the value itself."""
     if "/" in value or "@" in value:
         name_tag = value.split("@", 1)[0].rsplit("/", 1)[-1]
         if ":" not in name_tag:
