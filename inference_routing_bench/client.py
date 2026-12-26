@@ -121,9 +121,14 @@ def _send(endpoint: _Endpoint, req: Request, model: str, start: float, scheduled
                         result.ttft_s = round(time.monotonic() - sent, 4)
                     result.output_chunks += 1
             if usage:
-                result.prompt_tokens = usage.get("prompt_tokens")
-                result.completion_tokens = usage.get("completion_tokens")
-                result.cached_tokens = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
+                counts = {"prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens"),
+                          "cached_tokens": (usage.get("prompt_tokens_details") or {}).get("cached_tokens")}
+                # Stored as it came, a count that was a string went into the summary's sums once the replay was over:
+                # a TypeError there, with every request's measurement lost. A count is a whole number or absent.
+                for name, value in counts.items():
+                    if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 0):
+                        raise ValueError(f"a stream chunk's usage.{name} is not a whole number: {value!r}"[:200])
+                result.prompt_tokens, result.completion_tokens, result.cached_tokens = counts.values()
         result.e2e_s = round(time.monotonic() - sent, 4)
         if result.ttft_s is None and result.error is None:
             result.error = "the stream ended without a content token"

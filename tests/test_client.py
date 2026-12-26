@@ -107,3 +107,23 @@ class ClientTests(unittest.TestCase):
                 a, b = client.run(self.url, "m", [req("a", 0.0), req("b", 0.05)], lead_s=0.05)
                 self.assertFalse(a.ok or b.ok)
                 self.assertIn(message, a.error)
+
+    def test_a_usage_count_that_is_not_a_number_fails_its_request_and_not_the_run(self):
+        # The counts were stored as they came. A string or a list went through the replay and then into the summary's
+        # sums, a TypeError once every request was back: the whole run's measurements lost to one field of one answer.
+        from inference_routing_bench import metrics
+        for usage, message in (({"prompt_tokens": "12", "prompt_tokens_details": {"cached_tokens": 3}}, "prompt_tokens"),
+                               ({"prompt_tokens": 12, "prompt_tokens_details": {"cached_tokens": "3"}}, "cached_tokens"),
+                               ({"prompt_tokens": 12, "completion_tokens": [3]}, "completion_tokens"),
+                               ({"prompt_tokens": True, "prompt_tokens_details": {"cached_tokens": 3}}, "prompt_tokens")):
+            with self.subTest(usage=usage):
+                FakeLLM.usage = usage
+                measured = client.run(self.url, "m", [req("a", 0.0), req("b", 0.05)], lead_s=0.05)
+                self.assertFalse(measured[0].ok or measured[1].ok)
+                self.assertIn(f"usage.{message} is not a whole number", measured[0].error)
+                self.assertEqual(metrics.summarize(measured)["errors"], 2)
+        FakeLLM.usage = {"prompt_tokens": 12, "completion_tokens": None, "prompt_tokens_details": None}   # absent counts are fine
+        measured = client.run(self.url, "m", [req("c", 0.0)], lead_s=0.05)
+        self.assertTrue(measured[0].ok, measured[0].error)
+        self.assertEqual((measured[0].prompt_tokens, measured[0].cached_tokens), (12, None))
+        self.assertNotIn("server_cached_prompt_share", metrics.summarize(measured))
