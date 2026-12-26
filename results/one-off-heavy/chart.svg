@@ -5,55 +5,55 @@
 <text x="570" y="50" fill="#475569">Prefix-cache hits</text>
 <text x="750" y="50" fill="#475569">Load balance</text>
 <text x="16" y="84" fill="#0f172a">round-robin</text>
-<rect x="150" y="70" width="375.6" height="20" rx="3" fill="#93c5fd"/>
-<rect x="150" y="70" width="212.7" height="20" rx="3" fill="#2563eb"/>
-<line x1="519.8" y1="80" x2="530.0" y2="80" stroke="#1e3a8a" stroke-width="2"/>
-<text x="536.0" y="85" fill="#334155">366 / 646</text>
+<rect x="150" y="70" width="336.5" height="20" rx="3" fill="#93c5fd"/>
+<rect x="150" y="70" width="190.6" height="20" rx="3" fill="#2563eb"/>
+<line x1="481.3" y1="80" x2="490.5" y2="80" stroke="#1e3a8a" stroke-width="2"/>
+<text x="496.5" y="85" fill="#334155">366 / 646</text>
 <rect x="570" y="70" width="4.1" height="20" rx="3" fill="#059669"/>
 <text x="580.1" y="85" fill="#334155">3%</text>
 <rect x="750" y="70" width="111.8" height="20" rx="3" fill="#d97706"/>
 <text x="867.8" y="85" fill="#334155">0.93</text>
 <text x="16" y="128" fill="#0f172a">load-aware</text>
-<rect x="150" y="114" width="356.5" height="20" rx="3" fill="#93c5fd"/>
-<rect x="150" y="114" width="211.6" height="20" rx="3" fill="#2563eb"/>
-<line x1="504.1" y1="124" x2="521.9" y2="124" stroke="#1e3a8a" stroke-width="2"/>
-<text x="527.9" y="129" fill="#334155">364 / 614</text>
+<rect x="150" y="114" width="319.5" height="20" rx="3" fill="#93c5fd"/>
+<rect x="150" y="114" width="189.6" height="20" rx="3" fill="#2563eb"/>
+<line x1="467.3" y1="124" x2="483.3" y2="124" stroke="#1e3a8a" stroke-width="2"/>
+<text x="489.3" y="129" fill="#334155">364 / 614</text>
 <rect x="570" y="114" width="4.1" height="20" rx="3" fill="#059669"/>
 <text x="580.1" y="129" fill="#334155">3%</text>
 <rect x="750" y="114" width="114.8" height="20" rx="3" fill="#d97706"/>
 <text x="870.8" y="129" fill="#334155">0.96</text>
 <text x="16" y="172" fill="#0f172a">prefix-aware</text>
-<rect x="150" y="158" width="362.7" height="20" rx="3" fill="#93c5fd"/>
-<rect x="150" y="158" width="212.6" height="20" rx="3" fill="#2563eb"/>
-<line x1="502.7" y1="168" x2="529.0" y2="168" stroke="#1e3a8a" stroke-width="2"/>
-<text x="535.0" y="173" fill="#334155">366 / 624</text>
+<rect x="150" y="158" width="325.0" height="20" rx="3" fill="#93c5fd"/>
+<rect x="150" y="158" width="190.5" height="20" rx="3" fill="#2563eb"/>
+<line x1="466.1" y1="168" x2="489.6" y2="168" stroke="#1e3a8a" stroke-width="2"/>
+<text x="495.6" y="173" fill="#334155">366 / 624</text>
 <rect x="570" y="158" width="5.0" height="20" rx="3" fill="#059669"/>
 <text x="581.0" y="173" fill="#334155">4%</text>
 <rect x="750" y="158" width="101.9" height="20" rx="3" fill="#d97706"/>
 <text x="857.9" y="173" fill="#334155">0.85</text>
 <text x="16" y="216" fill="#0f172a">router-default</text>
-<rect x="150" y="202" width="328.2" height="20" rx="3" fill="#93c5fd"/>
-<rect x="150" y="202" width="200.3" height="20" rx="3" fill="#2563eb"/>
-<line x1="463.6" y1="212" x2="490.0" y2="212" stroke="#1e3a8a" stroke-width="2"/>
-<text x="496.0" y="217" fill="#334155">345 / 565</text>
+<rect x="150" y="202" width="294.1" height="20" rx="3" fill="#93c5fd"/>
+<rect x="150" y="202" width="179.5" height="20" rx="3" fill="#2563eb"/>
+<line x1="431.0" y1="212" x2="454.6" y2="212" stroke="#1e3a8a" stroke-width="2"/>
+<text x="460.6" y="217" fill="#334155">345 / 565</text>
 <rect x="570" y="202" width="5.1" height="20" rx="3" fill="#059669"/>
 <text x="581.1" y="217" fill="#334155">4%</text>
 <rect x="750" y="202" width="110.6" height="20" rx="3" fill="#d97706"/>
 <text x="866.6" y="217" fill="#334155">0.92</text>
 <text x="16" y="260" fill="#0f172a">prefix-active</text>
-<rect x="150" y="246" width="315.0" height="20" rx="3" fill="#93c5fd"/>
-<rect x="150" y="246" width="198.9" height="20" rx="3" fill="#2563eb"/>
-<line x1="461.6" y1="256" x2="472.1" y2="256" stroke="#1e3a8a" stroke-width="2"/>
-<text x="478.1" y="261" fill="#334155">342 / 542</text>
+<rect x="150" y="246" width="282.2" height="20" rx="3" fill="#93c5fd"/>
+<rect x="150" y="246" width="178.3" height="20" rx="3" fill="#2563eb"/>
+<line x1="429.2" y1="256" x2="438.6" y2="256" stroke="#1e3a8a" stroke-width="2"/>
+<text x="444.6" y="261" fill="#334155">342 / 542</text>
 <rect x="570" y="246" width="4.8" height="20" rx="3" fill="#059669"/>
 <text x="580.8" y="261" fill="#334155">4%</text>
 <rect x="750" y="246" width="115.7" height="20" rx="3" fill="#d97706"/>
 <text x="871.7" y="261" fill="#334155">0.96</text>
 <text x="16" y="304" fill="#0f172a">prefix-active-p2</text>
-<rect x="150" y="290" width="315.0" height="20" rx="3" fill="#93c5fd"/>
-<rect x="150" y="290" width="197.7" height="20" rx="3" fill="#2563eb"/>
-<line x1="455.6" y1="300" x2="470.6" y2="300" stroke="#1e3a8a" stroke-width="2"/>
-<text x="476.6" y="305" fill="#334155">340 / 542</text>
+<rect x="150" y="290" width="282.3" height="20" rx="3" fill="#93c5fd"/>
+<rect x="150" y="290" width="177.1" height="20" rx="3" fill="#2563eb"/>
+<line x1="423.8" y1="300" x2="437.2" y2="300" stroke="#1e3a8a" stroke-width="2"/>
+<text x="443.2" y="305" fill="#334155">340 / 542</text>
 <rect x="570" y="290" width="5.1" height="20" rx="3" fill="#059669"/>
 <text x="581.1" y="305" fill="#334155">4%</text>
 <rect x="750" y="290" width="110.3" height="20" rx="3" fill="#d97706"/>

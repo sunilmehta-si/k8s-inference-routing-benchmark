@@ -12,6 +12,7 @@ W, ROW, LEFT, BAR_W, SIDE = 900, 44, 150, 380, 120
 P50, P95, HIT, BAL = "#2563eb", "#93c5fd", "#059669", "#d97706"
 HITS_X = LEFT + BAR_W + 40
 BAL_X = HITS_X + SIDE + 60
+CHAR_W, LABEL_GAP = 7.5, 6      # about what a character of a "p50 / p95" label takes at this size; its gap on either side
 
 
 def _median(runs: list[dict], get) -> float | None:
@@ -19,11 +20,24 @@ def _median(runs: list[dict], get) -> float | None:
     return statistics.median(values) if values else None
 
 
+def _label(runs: list[dict], p95s: list[float]) -> str:
+    """A row's "p50 / p95": the medians of the runs that answered."""
+    return f'{_median(runs, lambda r: r["summary"]["ttft_ms"]["p50"]) or 0:,.0f} / {statistics.median(p95s):,.0f}'
+
+
 def svg(runs: list[dict], title: str) -> str:
     comparable(runs)
     groups = by_mode(runs)
     p95_max = max((r["summary"]["ttft_ms"]["p95"] or 0) for r in runs)
     scale = BAR_W / (p95_max or 1)
+    # A row's label starts where its whisker ends, and the longest whisker ends where the bars' room does: that label
+    # ran on under the hits bar, drawn after it, so the p95 of the router with the worst tail could not be read. The
+    # bars are scaled down until every row's label ends before that column.
+    for _, rs in groups:
+        p95s = [v for v in (r["summary"]["ttft_ms"]["p95"] for r in rs) if v is not None]
+        if p95s and max(p95s) > 0:
+            label = _label(rs, p95s)
+            scale = min(scale, (HITS_X - LEFT - 2 * LABEL_GAP - CHAR_W * len(label)) / max(p95s))
     height = 70 + ROW * len(groups) + 40
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{height}" viewBox="0 0 {W} {height}" '
            f'font-family="Inter, Helvetica, Arial, sans-serif" font-size="13">',
@@ -45,13 +59,13 @@ def svg(runs: list[dict], title: str) -> str:
         else:
             p50 = _median(rs, lambda r: r["summary"]["ttft_ms"]["p50"]) or 0
             p95 = statistics.median(p95s)
-            label_x = LEFT + max(p95s) * scale + 6
+            label_x = LEFT + max(p95s) * scale + LABEL_GAP
             out += [f'<rect x="{LEFT}" y="{y + 4}" width="{p95 * scale:.1f}" height="20" rx="3" fill="{P95}"/>',
                     f'<rect x="{LEFT}" y="{y + 4}" width="{p50 * scale:.1f}" height="20" rx="3" fill="{P50}"/>']
             if len(p95s) > 1:
                 out += [f'<line x1="{LEFT + min(p95s) * scale:.1f}" y1="{y + 14}" x2="{LEFT + max(p95s) * scale:.1f}" y2="{y + 14}" '
                         f'stroke="#1e3a8a" stroke-width="2"/>']
-            out += [f'<text x="{label_x:.1f}" y="{y + 19}" fill="#334155">{p50:,.0f} / {p95:,.0f}</text>']
+            out += [f'<text x="{label_x:.1f}" y="{y + 19}" fill="#334155">{_label(rs, p95s)}</text>']
         if hit is not None:
             out += [f'<rect x="{HITS_X}" y="{y + 4}" width="{hit * SIDE:.1f}" height="20" rx="3" fill="{HIT}"/>',
                     f'<text x="{HITS_X + 6 + hit * SIDE:.1f}" y="{y + 19}" fill="#334155">{hit * 100:.0f}%</text>']
