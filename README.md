@@ -452,7 +452,8 @@ and lost the median in every run; its p99 gain did not hold with eight pods this
 
 Claims above are directions that held in every run unless they say otherwise;
 [the methodology](docs/methodology.md#repeats) says how runs are repeated and judged. The
-[cluster workflow](.github/workflows/cluster.yml) reruns every router three times each week and on every code change.
+[cluster workflow](.github/workflows/cluster.yml) reruns six of the routers three times each week, and every router
+once on a code change to main.
 
 ## What to use
 
@@ -549,8 +550,8 @@ why, and checks that the kind node image is one the pinned kind release built. C
 |---|---|
 | Workload specs, seeded traces with exact shared-prefix accounting | Done, tested |
 | Open-loop streaming load client, run summaries, pod counters, reports, charts | Done, tested |
-| Four routers on kind with simulated vLLM pods, in CI on every push; committed results | Done, results reproduced into the report by the tests |
-| Repeated runs, reported as median and range | Done: eight runs per router committed, three per CI run |
+| Every router on kind with simulated vLLM pods, in CI on every code change to main; committed results | Done, results reproduced into the report by the tests |
+| Repeated runs, reported as median and range | Done: eight runs per router committed; three in a weekly or dispatched CI run, one on a push |
 | A heavier load weight next to the prefix scorer | Done: no change, eight runs of every router |
 | The load scorer's queue threshold at the pods' concurrency | Done: no change on its own, eight runs |
 | The router's three rescaled load scorers and its chart default, next to the prefix scorer | Done: they spread the work; `prefix-active` best overall, eight runs |

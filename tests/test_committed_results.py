@@ -167,6 +167,23 @@ class DocumentClaimTests(unittest.TestCase):
             self.assertIn("22 to 32% off its p99", text)
         self.assertNotIn("about 25% off the p99", self.text())
 
+    def test_how_often_the_cluster_workflow_runs_each_router(self):
+        # "reruns every router three times each week and on every code change": the week runs six of them, a push one repeat.
+        import json
+        import re
+
+        import yaml
+        flow = yaml.safe_load((ROOT / ".github/workflows/cluster.yml").read_text())
+        matrix = flow["jobs"]["run"]["strategy"]["matrix"]
+        self.assertIn("github.event_name == 'push' && '[1]' || '[1, 2, 3]'", matrix["repeat"])
+        weekly = json.loads(re.search(r"'schedule' && '(\[[^\]]*\])'", matrix["mode"]).group(1))
+        self.assertEqual(len(weekly), 6)
+        text = self.text()
+        self.assertNotIn("reruns every router three times each week", text)
+        self.assertIn("reruns six of the routers three times each week, and every router once on a code change", text)
+        self.assertNotIn("Four routers on kind", text)
+        self.assertNotIn("three per CI run", text)
+
 
 class _OneRunDataset:
     """A dataset from one CI run: eight clean repeats of each router, a report and chart that regenerate exactly."""
