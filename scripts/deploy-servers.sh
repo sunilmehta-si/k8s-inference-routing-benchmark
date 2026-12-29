@@ -9,7 +9,9 @@ cd "$ROOT"
 export REPLICAS="${1:-4}"
 export RENDER_CPU="${RENDER_CPU:-500m}"
 manifests="$(envsubst '${RENDER_IMAGE} ${SIM_IMAGE} ${MODEL} ${REPLICAS} ${RENDER_CPU}' < deploy/model-servers.yaml)"
-kubectl -n "$NS" delete deployment sim --ignore-not-found --wait=true >/dev/null 2>&1 || true
+# In the foreground, so the wait covers the pods: by default only the Deployment is gone when kubectl returns, and the old
+# pods, still ready and with full caches, were counted (and scraped by run.sh) beside the new ones.
+kubectl -n "$NS" delete deployment sim --ignore-not-found --cascade=foreground --wait=true >/dev/null 2>&1 || true
 
 # The simulators tokenize through the render server at startup and exit if it is not answering yet, so it comes
 # first: everything but the sim Deployment, then the sims once render is ready.
@@ -29,6 +31,6 @@ kubectl -n "$NS" rollout status deployment/sim --timeout=300s >/dev/null
 # A CI run once found a pod not ready a second after the rollout reported done, so wait on every pod's own Ready
 # condition before counting them.
 kubectl -n "$NS" wait --for=condition=Ready pod -l app=sim --timeout=120s >/dev/null || kubectl -n "$NS" get pods -l app=sim -o wide >&2
-ready="$(kubectl -n "$NS" get pods -l app=sim -o jsonpath='{range .items[*]}{.status.containerStatuses[0].ready}{"\n"}{end}' | grep -c true)"
+ready="$(kubectl -n "$NS" get pods -l app=sim -o jsonpath='{range .items[*]}{.status.containerStatuses[0].ready}{"\n"}{end}' | grep -c true || true)"   # grep exits 1 at 0
 [ "$ready" = "$REPLICAS" ] || { echo "only $ready of $REPLICAS model servers are ready" >&2; exit 1; }
 echo "model servers ready: $REPLICAS simulated vLLM pods (${SIM_IMAGE%@*}), tokenizer ${MODEL} on ${RENDER_CPU} CPU"

@@ -35,12 +35,13 @@ def parse(text: str) -> dict[str, float]:
 
 
 def delta(before: dict[str, float], after: dict[str, float]) -> dict[str, float]:
-    """after minus before for every counter; a pod that restarted (counter went down) counts from zero."""
-    out = {}
-    for name, value in after.items():
-        prev = before.get(name, 0.0)
-        out[name] = value - prev if value >= prev else value
-    return out
+    """after minus before for every counter; a pod that restarted (a counter went down or is gone) counts from zero.
+
+    A restart resets all of a pod's counters, whether or not each has climbed past its old value again. Judged one by
+    one, hits counted from zero stood over queries counted from the old value: a hit rate above 100%. Only the _total
+    metrics tell, since a gauge goes down on its own."""
+    restarted = any(after.get(name, 0.0) < value for name, value in before.items() if name.endswith("_total"))
+    return {name: value if restarted else value - before.get(name, 0.0) for name, value in after.items()}
 
 
 def cluster_view(per_pod: dict[str, dict[str, float]]) -> dict:

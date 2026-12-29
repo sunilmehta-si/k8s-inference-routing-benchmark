@@ -93,6 +93,122 @@ class DatasetIndexTests(unittest.TestCase):
                 for url in urls:                                          # every CI run the dataset came from is linked
                     self.assertIn(f"]({url})", cells[3], row)
 
+    def test_the_readme_counts_and_describes_every_router_and_dataset(self):
+        # The table under "seventeen ways" had twelve rows, none of them a precise-* router, and "What the sixteen
+        # datasets say" summed up seventeen.
+        readme = (ROOT / "README.md").read_text()
+        numbers = {16: "sixteen", 17: "seventeen", 18: "eighteen", 19: "nineteen", 20: "twenty"}
+        routers = sorted(p.stem for p in (ROOT / "deploy/router").glob("*.yaml") if p.stem != "common")
+        table = readme.split("| Router | What it looks at |")[1].split("\n\n")[0]
+        for router in ["round-robin", *routers]:
+            self.assertIn(f"\n| `{router}` | ", table)
+        self.assertIn(f"through {numbers[len(routers) + 1]} ways of spreading requests", readme)
+        self.assertIn(f"The last {numbers[len(routers)]} are the [llm-d Router]", readme)
+        datasets = sum(1 for p in (ROOT / "results").iterdir() if p.is_dir())
+        self.assertIn(f"What the {numbers[datasets]} datasets say", readme)
+
+
+class DocumentClaimTests(unittest.TestCase):
+    """Sentences in the README and docs that sum up or compare datasets, each checked against the committed runs."""
+
+    def runs(self, dataset, mode):
+        return [load(p) for p in sorted((ROOT / "results" / dataset).glob("*.json")) if load(p)["mode"] == mode]
+
+    def median(self, dataset, mode, metric):
+        get = {"goodput": lambda r: r["summary"]["goodput"], "balance": lambda r: r["pods"]["balance"]}.get(
+            metric, lambda r: r["summary"]["ttft_ms"][metric])
+        return statistics.median(get(r) for r in self.runs(dataset, mode))
+
+    def text(self, path="README.md"):
+        return " ".join((ROOT / path).read_text().split())
+
+    def test_the_short_answer_names_the_best_router_on_eight_pods(self):
+        # It said prefix-active "still has the best median and tail"; prefix-active-p2 beat its p95 and p99 in every run.
+        self.assertLess(self.median("eight-pods", "prefix-active-p2", "p99"), self.median("eight-pods", "prefix-active", "p99"))
+        short = self.text().split("**The short answer so far.**")[1].split("## The traces")[0]
+        self.assertNotIn("best median and tail", short)
+        self.assertIn("still beats round-robin and load-aware on median, p99 and hits; at prefix weight 2 the tail is better again", short)
+
+    def test_what_saturation_costs_the_service(self):
+        # "47% of its requests miss the objective": 47% is the goodput, the share that met it.
+        goodput = self.median("speedup-4", "round-robin", "goodput")
+        self.assertIn(f"and {1 - goodput:.0%} of its requests miss the objective", self.text())
+        self.assertIn(f"passes a second, goodput {goodput:.0%}", self.text())
+
+    def test_how_far_round_robin_trails_at_twice_the_rate(self):
+        # "1.8x" is what eight pods gave (116 against 67 ms). On the four pods of the sentence, no pair of medians in
+        # any dataset at twice the rate reaches it.
+        def medians(mode):
+            return [self.median(d.name, mode, "p50") for d in sorted((ROOT / "results").iterdir())
+                    if (first := next(iter(self.runs(d.name, mode)), None)) and first["trace"]["name"] == "chat-rag-mix"
+                    and first["cluster"]["model_server"]["replicas"] == 4 and not d.name.startswith("speedup-")]
+        service, router = medians("round-robin"), medians("prefix-active")
+        self.assertLess(max(service) / min(router), 1.75)
+        self.assertEqual(f"{statistics.median(service) / statistics.median(router):.1f}", "1.6")
+        text = self.text()
+        self.assertNotIn("1.8x", text)
+        self.assertIn(f"about 1.6x `prefix-active`'s ({min(service):.0f} to {max(service):.0f} against {min(router):.0f} to "
+                      f"{max(router):.0f} ms, from different CI runs)", text)
+
+    def test_how_much_of_the_gain_survives_without_a_cache(self):
+        # "keep their whole latency advantage" on the control: the median's fell from about a third to 6 or 7%.
+        def off(dataset, router, metric):
+            return 1 - self.median(dataset, router, metric) / self.median(dataset, "round-robin", metric)
+        routers = ("router-default", "prefix-active", "prefix-active-p2")
+        median, p99 = [off("one-off-heavy", r, "p50") for r in routers], [off("one-off-heavy", r, "p99") for r in routers]
+        self.assertEqual((round(min(median) * 100), round(max(median) * 100)), (6, 7))
+        self.assertEqual((round(min(p99) * 100), round(max(p99) * 100)), (22, 32))
+        for r in ("router-default", "prefix-active-p2"):                      # beside round-robin in the same run
+            self.assertAlmostEqual(off("head-to-head", r, "p50"), 1 / 3, delta=0.02)
+        for path in ("README.md", "docs/methodology.md"):
+            text = self.text(path)
+            self.assertNotIn("whole latency advantage", text)
+            self.assertRegex(text, r"6 to 7% off round-robin's( median)?, against about a third")
+            self.assertIn("22 to 32% off its p99", text)
+        self.assertNotIn("about 25% off the p99", self.text())
+
+    def test_how_often_the_cluster_workflow_runs_each_router(self):
+        # "reruns every router three times each week and on every code change": the week runs six of them, a push one repeat.
+        import json
+        import re
+
+        import yaml
+        flow = yaml.safe_load((ROOT / ".github/workflows/cluster.yml").read_text())
+        matrix = flow["jobs"]["run"]["strategy"]["matrix"]
+        self.assertIn("github.event_name == 'push' && '[1]' || '[1, 2, 3]'", matrix["repeat"])
+        weekly = json.loads(re.search(r"'schedule' && '(\[[^\]]*\])'", matrix["mode"]).group(1))
+        self.assertEqual(len(weekly), 6)
+        text = self.text()
+        self.assertNotIn("reruns every router three times each week", text)
+        self.assertIn("reruns six of the routers three times each week, and every router once on a code change", text)
+        self.assertNotIn("Four routers on kind", text)
+        self.assertNotIn("three per CI run", text)
+
+    def test_what_the_methodology_says_of_the_servers_and_the_limits(self):
+        # "500m in every committed dataset" (render-cpu is the one at 1000m), "one trace, one cluster size" (two of
+        # each), and a simulator release the deployment no longer runs.
+        cpu, pods, traces, images = {}, set(), set(), set()
+        for d in sorted(p for p in (ROOT / "results").iterdir() if p.is_dir()):
+            for r in (load(p) for p in d.glob("*.json")):
+                server = r["cluster"]["model_server"]
+                cpu.setdefault(server.get("render_cpu", "500m"), set()).add(d.name)
+                pods.add(server["replicas"])
+                traces.add(r["trace"]["name"])
+                images.add(server["image"].rsplit(":", 1)[1])
+        self.assertEqual((cpu["1000m"], set(cpu)), ({"render-cpu"}, {"500m", "1000m"}))
+        self.assertEqual((len(traces), len(pods), images), (2, 2, {"v1.0.0"}))
+        text = self.text("docs/methodology.md")
+        self.assertIn("It is 500m in every committed dataset but `render-cpu`, which asks for 1000m", text)
+        self.assertIn("**Two traces, two pool sizes.**", text)
+        self.assertIn("The committed datasets all ran simulator v1.0.0", text)
+
+    def test_the_weight_two_pile_up_on_eight_pods_in_each_dataset(self):
+        # "balance 0.52, as in the eight-pod dataset": that one has 0.60, as the README says.
+        self.assertAlmostEqual(self.median("precise-eight-pods", "prefix-active-p2", "balance"), 0.52, delta=0.0051)
+        self.assertAlmostEqual(self.median("eight-pods", "prefix-active-p2", "balance"), 0.60, delta=0.0051)     # 0.595
+        self.assertIn("(balance 0.52, against 0.60 in the eight-pod dataset)", self.text("docs/scorers.md"))
+        self.assertIn("its pile-up comes back (balance 0.52 and 0.60 in two datasets)", self.text())
+
 
 class _OneRunDataset:
     """A dataset from one CI run: eight clean repeats of each router, a report and chart that regenerate exactly."""

@@ -77,7 +77,7 @@ def _keys(data: dict, allowed: set[str], where: str) -> None:
         raise SpecError(f"{where} must be a mapping")
     unknown = set(data) - allowed
     if unknown:
-        raise SpecError(f"{where}: unknown key(s) {', '.join(sorted(unknown))}")
+        raise SpecError(f"{where}: unknown key(s) {', '.join(sorted(map(str, unknown)))}")
 
 
 def load_spec(path: str | Path) -> dict:
@@ -102,9 +102,10 @@ def load_spec(path: str | Path) -> dict:
     for t in spec["tenants"]:
         where = f"tenant {t.get('name', '?') if isinstance(t, dict) else '?'}"
         _keys(t, TENANT_KEYS, where)
-        if not t.get("name") or t["name"] in names:
+        # Compared as the text the request ids are built from: 1 and "1" are one name there.
+        if not t.get("name") or not isinstance(t["name"], (str, int)) or str(t["name"]) in names:
             raise SpecError(f"{where}: every tenant needs a unique name")
-        names.add(t["name"])
+        names.add(str(t["name"]))
         Range.parse(t.get("system_prompt_words", 0), f"{where}: system_prompt_words")
         if not any(k in t for k in ("chat", "rag", "single")):
             raise SpecError(f"{where}: needs at least one of chat, rag or single")

@@ -290,6 +290,23 @@ class ScriptTests(unittest.TestCase):
         self.assertIn('--description "\\$DESCRIPTION"', run)            # read from the environment, not pasted in
         self.assertIn("{name: DESCRIPTION, value: '", run)
 
+    def test_a_routers_description_says_what_docs_scorers_says_of_it(self):
+        # run.sh records the description with every result. load-aware's said it reads running work (the scorer reads
+        # the waiting queue only), precise-aware's that evicted blocks count (the index drops them, which is its point),
+        # and prefix-load-q8's that the load score moves as far as the prefix score (0.5 at most, against 1).
+        def description(mode):
+            return subprocess.run(["bash", "-c", f". scripts/lib.sh && router_description {mode}"], cwd=ROOT,
+                                  capture_output=True, text=True, check=True).stdout
+        row = next(l for l in (ROOT / "docs/scorers.md").read_text().splitlines() if l.startswith("| [`load-aware-scorer`]"))
+        reads, _, gap = [c.strip() for c in row.strip("|").split("|")][1:4]
+        self.assertEqual((reads, gap), ("Waiting queue, scraped", "0.5"))
+        self.assertNotIn("queued and running", description("load-aware"))
+        self.assertIn("shortest waiting queue", description("load-aware"))
+        self.assertNotIn("including blocks that were evicted", description("precise-aware"))
+        self.assertIn("without the blocks it has evicted", description("precise-aware"))
+        self.assertNotIn("as much as the prefix score", description("prefix-load-q8"))
+        self.assertIn("0.5 down to 0", description("prefix-load-q8"))
+
     def test_polling_for_the_client_pod_survives_kubectl_failing_before_the_pod_exists(self):
         # kubectl exits 1 on .items[0] while the Job has no pod yet; under set -e the script used to stop there, silently
         # (cluster runs 49379210325 and 50583983852). Run run.sh's own polling lines with a kubectl that fails twice.
@@ -309,6 +326,88 @@ class ScriptTests(unittest.TestCase):
                 loop = f"set -euo pipefail\nfor _ in 1 2 3 4; do\n{line}\n{done}\ndone\necho reached"
                 out = subprocess.run(["bash", "-c", loop], env=env, capture_output=True, text=True)
                 self.assertEqual((out.returncode, out.stdout.strip()), (0, "reached"), line)
+
+    def fake_commands(self, folder: str, **bodies: str) -> dict:
+        """An environment whose PATH starts with these commands, each a shell script."""
+        import os
+        for name, body in bodies.items():
+            path = Path(folder, name)
+            path.write_text("#!/bin/sh\n" + body)
+            path.chmod(0o755)
+        return {**os.environ, "PATH": f"{folder}:{os.environ['PATH']}"}
+
+    def test_the_shared_settings_are_not_a_router_that_can_be_installed(self):
+        # The usage line and the Makefile say any file but common.yaml, and common was accepted: the chart came up with
+        # its own default scoring, and the run would have been recorded as a router called common.
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            env = self.fake_commands(d, kubectl="echo kind-irb\n", git="echo reached git >&2; exit 1\n", helm="exit 1\n")
+            for mode in ("common", "no-such-router"):
+                with self.subTest(mode=mode):
+                    out = subprocess.run([str(ROOT / "scripts/install-router.sh"), mode], env=env, capture_output=True, text=True)
+                    self.assertEqual(out.returncode, 2, out.stderr)
+                    self.assertIn(f"no router configuration deploy/router/{mode}.yaml", out.stderr)
+                    out = subprocess.run([str(ROOT / "scripts/run.sh"), mode, "smoke", f"{d}/out"], env=env, capture_output=True, text=True)
+                    self.assertEqual(out.returncode, 2, out.stderr)
+                    self.assertIn(f"no router configuration deploy/router/{mode}.yaml", out.stderr)
+            out = subprocess.run([str(ROOT / "scripts/install-router.sh"), "prefix-active"], env=env, capture_output=True, text=True)
+            self.assertIn("reached git", out.stderr)                              # a real one goes on to the chart
+
+    def test_a_run_records_the_render_cpu_the_cluster_has(self):
+        # deploy-servers.sh takes RENDER_CPU from its environment and run.sh took it from its own: run by hand as two
+        # commands, a render server at 1000m was recorded as 500m and compared with runs at 500m.
+        import os
+        import sys
+        import tempfile
+        script = (ROOT / "scripts/run.sh").read_text()
+        block = script[script.index('replicas="$(kubectl'):script.index('job="irb-$mode"')]
+        with tempfile.TemporaryDirectory() as d:
+            for given, recorded in (("1", "1000m"), ("500m", "500m"), ("1500m", "1500m"), ("2", "2000m")):
+                env = self.fake_commands(d, kubectl=f'case "$*" in *"deployment sim"*) echo 4 ;; *"deployment render"*) echo {given} ;; esac\n',
+                                         python3=f'exec "{sys.executable}" "$@"\n')
+                env = {**env, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+                env.pop("RENDER_CPU", None)
+                with self.subTest(given=given):
+                    out = subprocess.run(["bash", "-c", f'set -euo pipefail\n. scripts/lib.sh\n{block}\nprintf %s "$cluster"'],
+                                         cwd=ROOT, env=env, capture_output=True, text=True)
+                    self.assertEqual(out.returncode, 0, out.stderr)
+                    server = json.loads(out.stdout)["model_server"]
+                    self.assertEqual((server["render_cpu"], server["replicas"]), (recorded, 4))
+
+    def deploy_servers(self, folder: str, ready: str) -> tuple[subprocess.CompletedProcess, str]:
+        """deploy-servers.sh 4 against a kubectl that logs its arguments and reports these ready flags, one per pod."""
+        import os
+        import sys
+        log = Path(folder, "calls")
+        log.write_text("")
+        env = self.fake_commands(folder, kubectl=f'echo "$*" >> "{log}"\ncase "$*" in *current-context) echo kind-irb ;; '
+                                                 f'*"jsonpath={{range"*) printf "{ready}" ;; "apply -f -") cat >/dev/null ;; esac\n',
+                                 envsubst="exec cat\n", python3=f'exec "{sys.executable}" "$@"\n')
+        env["PYTHONPATH"] = os.pathsep.join(p for p in sys.path if p)
+        out = subprocess.run([str(ROOT / "scripts/deploy-servers.sh"), "4"], env=env, capture_output=True, text=True)
+        return out, log.read_text()
+
+    def test_the_old_model_servers_are_gone_before_new_ones_start(self):
+        # `kubectl delete --wait` returns once the Deployment is gone; its pods are collected in the background, up to 30
+        # seconds later. A second `make cluster` counted them too ("only 8 of 4 are ready") or scraped their caches.
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            out, calls = self.deploy_servers(d, "true\\n" * 4)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("model servers ready: 4", out.stdout)
+            delete = next(c for c in calls.splitlines() if "delete deployment sim" in c)
+            self.assertIn("--cascade=foreground", delete)
+            self.assertIn("--wait=true", delete)
+
+    def test_no_ready_model_server_is_reported(self):
+        # `grep -c` prints 0 and exits 1 when nothing matches: under set -e the script ended there without a word.
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            for ready, count in (("false\\n" * 4, 0), ("true\\nfalse\\n", 1)):
+                with self.subTest(count=count):
+                    out, _ = self.deploy_servers(d, ready)
+                    self.assertEqual(out.returncode, 1)
+                    self.assertIn(f"only {count} of 4 model servers are ready", out.stderr)
 
     def test_model_servers_are_counted_only_after_every_pod_reports_ready(self):
         script = (ROOT / "scripts/deploy-servers.sh").read_text()
@@ -374,7 +473,7 @@ class WorkflowTests(unittest.TestCase):
         deploy = (ROOT / "scripts/deploy-servers.sh").read_text()
         self.assertIn('export RENDER_CPU="${RENDER_CPU:-500m}"', deploy)
         self.assertIn("${RENDER_CPU}", deploy.split("envsubst", 1)[1].split("\n", 1)[0])
-        self.assertIn('"render_cpu": os.environ.get("RENDER_CPU", "500m")', (ROOT / "scripts/run.sh").read_text())
+        self.assertIn("get deployment render -o jsonpath", (ROOT / "scripts/run.sh").read_text())
         self.assertIn("cpu: ${RENDER_CPU}", (ROOT / "deploy/model-servers.yaml").read_text())
         self.assertIn('scripts/run.sh "$MODE" "$WORKLOAD" out "$SPEEDUP" "$REPEAT"', steps)
         uploads = [s["with"]["name"] for s in run["steps"] if "upload-artifact" in s.get("uses", "")]

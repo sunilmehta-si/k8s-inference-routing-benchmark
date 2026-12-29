@@ -23,8 +23,13 @@ prefix cache over real token blocks.
 | `router-default` | The router chart's own default: waiting queue 2, KV-cache utilization 2, prefix 3. |
 | `prefix-active-p2` | `prefix-active` with the prefix weighted 2. |
 | `prefix-active-a2` | `prefix-active` with the in-flight count weighted 2. |
+| `precise-aware` | `prefix-aware` on the pods' real cache contents, read from their KV-cache events, not on where earlier prompts went. |
+| `precise-active` | `prefix-active` on the pods' real cache contents. |
+| `precise-queue` | `prefix-queue` on the pods' real cache contents. |
+| `precise-active-p2` | `prefix-active-p2` on the pods' real cache contents. |
+| `precise-active-spec` | `precise-active`, with a prompt's blocks credited to the chosen pod at once instead of when its event arrives. |
 
-The last eleven are the [llm-d Router](https://github.com/llm-d/llm-d-router) v1.0.0 (Envoy plus the endpoint picker
+The last sixteen are the [llm-d Router](https://github.com/llm-d/llm-d-router) v1.0.0 (Envoy plus the endpoint picker
 that implements the [Gateway API Inference Extension](https://github.com/kubernetes-sigs/gateway-api-inference-extension)'s
 `InferencePool`) with one scoring configuration changed between them. Everything else, the trace, the model servers,
 their latency profile and cache, is identical, and every router starts on its own cluster with empty caches.
@@ -34,10 +39,10 @@ two of four pods, and the router's `load-aware` scorer did not undo that at any 
 for the router's `active-request-scorer` did: in eight runs `prefix-active` beat prefix-plus-load on median, p95 and
 p99 time to first token and spread the work as evenly as load-aware routing, keeping 76% hits. With the prefix at
 weight 2 it keeps 83%, level with the router chart's own default, with the best p95. On eight pods the prefix
-routers' pile-up doubles while `prefix-active` stays even and still has the best median and tail. Reading the
-pods' real cache contents from their KV-cache events instead of the picker's estimate adds two to three points of hits
-and a better tail in every run, for a tokenizer round trip at the median; at prefix weight 2 it spreads the pile-up
-instead of adding hits.
+routers' pile-up doubles while `prefix-active` stays even and still beats round-robin and load-aware on median, p99
+and hits; at prefix weight 2 the tail is better again, for some of the spread. Reading the pods' real cache contents
+from their KV-cache events instead of the picker's estimate adds two to three points of hits and a better tail in
+every run, for a tokenizer round trip at the median; at prefix weight 2 it spreads the pile-up instead of adding hits.
 [The scorer comparison](#do-the-routers-other-load-scorers-spread-the-work), [the weights](#what-does-each-weight-buy-prefix-active),
 [eight pods](#does-the-pile-up-grow-with-the-pool) and [the real cache picture](#does-the-real-cache-picture-beat-the-estimate)
 have the numbers.
@@ -319,8 +324,8 @@ Medians:
 
 - **The three routers that beat prefix-plus-load on chat-rag-mix still win here, with no cache to find.** The chart's
   default, `prefix-active` and `prefix-active-p2` each beat round-robin and load-aware on median and p95 in every
-  run, and on p99 in every run but one (the default against load-aware, seven of eight): 6 to 7% off the median
-  and about 25% off the p99. The gain is the load scoring, not the cache: with
+  run, and on p99 in every run but one (the default against load-aware, seven of eight): 6 to 7% off
+  round-robin's median and 22 to 32% off its p99. The gain is the load scoring, not the cache: with
   one-off prompts of 400 to 1,500 words, which pod is a little less busy decides the wait.
 - **The queue-based load scorer beat round-robin only in the tail** (p95 and p99 in every run, the median in five
   of eight), and the three rescaled routers beat it everywhere.
@@ -418,9 +423,10 @@ times, about 17 a second ([run](https://github.com/sunilmehta-si/k8s-inference-r
 | prefix-active-p2 | 85 ms | 559 ms | 836 ms | **83.1%** | 0.90 | 99.4% |
 | precise-active-p2 | 95 ms | **538 ms** | **718 ms** | 83.0% | 0.87 | **100.0%** |
 
-- **The router matters most when the pods are busy.** At twice the rate round-robin's median was 1.8x
-  `prefix-active`'s; at three times it is 3.6x (298 against 83 ms), its p95 passes a second and a tenth of its
-  requests miss the one-second objective. Every active router beat it on every latency and on goodput in every run.
+- **The router matters most when the pods are busy.** At twice the rate round-robin's median was
+  about 1.6x `prefix-active`'s (115 to 121 against 71 to 74 ms, from different CI runs); at three times it is 3.6x
+  (298 against 83 ms), its p95 passes a second and a tenth of its requests miss the one-second objective. Every
+  active router beat it on every latency and on goodput in every run.
 - **The precise index keeps its tail.** `precise-active` beat `prefix-active` on p99, goodput and the RAG p95 in
   every run, as at twice the rate; the median went to the estimate in seven of eight runs rather than eight, so the
   tokenizer round trip matters less as queueing grows.
@@ -428,7 +434,7 @@ times, about 17 a second ([run](https://github.com/sunilmehta-si/k8s-inference-r
   `prefix-active` in every run and a worse load balance in every run; the p99 was not settled.
 
 **At four times the rate the pods saturate** ([run](https://github.com/sunilmehta-si/k8s-inference-routing-benchmark/actions/runs/41388067230),
-[full results](results/speedup-4/README.md)): round-robin's median passes a second (1,096 ms) and 47% of its requests
+[full results](results/speedup-4/README.md)): round-robin's median passes a second (1,096 ms) and 53% of its requests
 miss the objective, while every router keeps a median of 130 to 170 ms and 95 to 98% goodput and beat the Service on
 every latency, goodput and hits in every run. Among the routers two differences held in every run, both
 `precise-active` over `prefix-active-p2`: the median and the RAG p95. With queues this deep the run-to-run ranges are
@@ -446,25 +452,27 @@ and lost the median in every run; its p99 gain did not hold with eight pods this
 
 Claims above are directions that held in every run unless they say otherwise;
 [the methodology](docs/methodology.md#repeats) says how runs are repeated and judged. The
-[cluster workflow](.github/workflows/cluster.yml) reruns every router three times each week and on every code change.
+[cluster workflow](.github/workflows/cluster.yml) reruns six of the routers three times each week, and every router
+once on a code change to main.
 
 ## What to use
 
-What the sixteen datasets say, for someone choosing a router configuration today:
+What the seventeen datasets say, for someone choosing a router configuration today:
 
 - **Put a rescaled load scorer beside the prefix scorer.** `prefix-active` (prefix 1, `active-request-scorer` 1) beat
   prefix-plus-`load-aware` on median, p95 and p99 in every run and spread the work as evenly as load-aware routing.
   The router's `load-aware-scorer` cannot pull a request off a cached pod at any weight or threshold tried.
 - **Weight the prefix 2 when cache hits matter more than spread.** `prefix-active-p2` has the most hits and the best
-  p95 of any router on four pods; on eight pods its pile-up comes back (balance 0.52), so on a larger pool keep the
-  prefix at 1 or use the precise index, which spreads it.
+  p95 of any router on four pods; on eight pods its pile-up comes back (balance 0.52 and 0.60 in two datasets), so on
+  a larger pool keep the prefix at 1 or use the precise index, which spreads it.
 - **Use the precise prefix index when a load scorer sits beside it at weight 1.** It adds two to three points of hits
   and a better tail in every run, costs a tokenizer round trip at the median (10 to 13 ms here, hidden behind long
   prompts), and does not add hits at prefix weight 2. Leave speculative indexing off.
-- **The gain over a Service is the load scoring, not the cache.** On a trace where nothing repeats, the same routers
-  keep their whole latency advantage over round-robin and load-aware.
+- **Part of the gain over a Service is the load scoring, not the cache.** On a trace where nothing repeats, the same
+  routers still beat round-robin and load-aware on median and p95 in every run. The median gains less, 6 to 7% off
+  round-robin's, against about a third where prompts repeat; the tail still gains, 22 to 32% off its p99.
 - **The busier the pods, the more the router matters, and the less the routers differ.** At twice the trace's rate
-  round-robin's median is 1.8x `prefix-active`'s; at three times 3.6x, with a tenth of its requests over the
+  round-robin's median is about 1.6x `prefix-active`'s; at three times 3.6x, with a tenth of its requests over the
   objective; at four times it passes a second and half its requests miss, while every router stays under 170 ms.
   Past three times the rate, differences among the routers stop holding; the choice among them is for a loaded
   cluster, the choice to have one is for a saturated one.
@@ -542,8 +550,8 @@ why, and checks that the kind node image is one the pinned kind release built. C
 |---|---|
 | Workload specs, seeded traces with exact shared-prefix accounting | Done, tested |
 | Open-loop streaming load client, run summaries, pod counters, reports, charts | Done, tested |
-| Four routers on kind with simulated vLLM pods, in CI on every push; committed results | Done, results reproduced into the report by the tests |
-| Repeated runs, reported as median and range | Done: eight runs per router committed, three per CI run |
+| Every router on kind with simulated vLLM pods, in CI on every code change to main; committed results | Done, results reproduced into the report by the tests |
+| Repeated runs, reported as median and range | Done: eight runs per router committed; three in a weekly or dispatched CI run, one on a push |
 | A heavier load weight next to the prefix scorer | Done: no change, eight runs of every router |
 | The load scorer's queue threshold at the pods' concurrency | Done: no change on its own, eight runs |
 | The router's three rescaled load scorers and its chart default, next to the prefix scorer | Done: they spread the work; `prefix-active` best overall, eight runs |

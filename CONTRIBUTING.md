@@ -14,7 +14,7 @@ python -m unittest discover -s tests -t .       # about 15 s; also checks every 
 
 A router is a file in `deploy/router/`, Helm values for the llm-d Router chart with one scoring change from
 `prefix-load-aware.yaml`; `common.yaml` holds everything the routers share. Then register it where the modes are listed:
-the `modes` default in `.github/workflows/cluster.yml` (both places), the chart loop in `.github/workflows/ci.yml`,
+the `modes` default in `.github/workflows/cluster.yml` (all three places), the chart loop in `.github/workflows/ci.yml`,
 `KNOWN_PLUGINS` and the scorers table in `tests/test_deploy.py`, and the router table in the README. CI renders every
 configuration with the pinned chart and fails on a plugin type the pinned router does not register, so a typo is caught
 before a cluster run, not forty minutes into one.

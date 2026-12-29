@@ -12,6 +12,7 @@ not held back by the one released after it.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -52,6 +53,8 @@ SEMVER = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 # v1.0.0-rc.1, 2.0.0b1): cut down to x.y.z, a pin at a release candidate read as the final release. A variant of the
 # image (-slim-bookworm, -alpine3.22) is not part of the version.
 TAG_VERSION = re.compile(r"v?\d+\.\d+\.\d+(?:(?:[-.]?(?:rc|alpha|beta)[-.]?\d*|[ab]\d+)(?![a-z]))?", re.IGNORECASE)
+# A pre-release of x.y.z, in the spellings TAG_VERSION keeps: newer than every release before x.y.z, older than x.y.z.
+PRERELEASE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:[-.]?(?:rc|alpha|beta)[-.]?\d*|[ab]\d+)$", re.IGNORECASE)
 MIN_RELEASE_AGE_DAYS = 14
 
 
@@ -117,8 +120,11 @@ def pinned_version(value: str) -> str:
 
 
 def compare(pinned: str, latest: str) -> str:
-    """current, patch/minor/major behind, or 'unknown' when either side is not plain x.y.z."""
-    a, b = SEMVER.match(pinned), SEMVER.match(latest)
+    """current, patch/minor/major behind, or 'unknown' when either side is not plain x.y.z. A pin at a release candidate
+    of a release still to come is ahead of the latest one, so it is current; 'unknown' would count as adoptable."""
+    a, b, pre = SEMVER.match(pinned), SEMVER.match(latest), PRERELEASE.match(pinned)
+    if pre and b and tuple(map(int, pre.groups())) > tuple(map(int, b.groups())):
+        return "current"
     if not a or not b:
         return "current" if pinned.lstrip("v") == latest.lstrip("v") else "unknown"
     have, want = tuple(map(int, a.groups())), tuple(map(int, b.groups()))
@@ -134,8 +140,12 @@ def _github_json(path: str) -> object:
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if token:
         request.add_header("Authorization", f"Bearer {token}")
-    with urllib.request.urlopen(request, timeout=20) as response:   # noqa: S310 - fixed https API URL
-        return json.load(response)
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:   # noqa: S310 - fixed https API URL
+            return json.load(response)
+    except http.client.HTTPException as exc:
+        # An answer cut short (IncompleteRead) is neither an OSError nor a ValueError, the two every caller reports.
+        raise OSError(f"{type(exc).__name__}: {exc}") from exc
 
 
 def _release(data: dict) -> Release:
@@ -165,9 +175,12 @@ def github_stable(repo: str) -> list[Release]:
 
 def newest_ready(pinned: str, releases: list[Release], today: date) -> Release | None:
     """The highest release past the pin that is MIN_RELEASE_AGE_DAYS old by today, if any."""
-    if not SEMVER.match(pinned):
+    pre = PRERELEASE.match(pinned)
+    if not SEMVER.match(pinned) and not pre:
         return None
-    old_enough = [r for r in releases if SEMVER.match(r.tag) and _semver(r.tag) > _semver(pinned) and r.published
+    def past(tag: str) -> bool:                     # the release a candidate precedes is past it, too
+        return _semver(tag) >= tuple(map(int, pre.groups())) if pre else _semver(tag) > _semver(pinned)
+    old_enough = [r for r in releases if SEMVER.match(r.tag) and past(r.tag) and r.published
                   and r.published + timedelta(days=MIN_RELEASE_AGE_DAYS) <= today]
     return max(old_enough, key=lambda r: _semver(r.tag), default=None)
 
