@@ -9,7 +9,9 @@ cd "$ROOT"
 export REPLICAS="${1:-4}"
 export RENDER_CPU="${RENDER_CPU:-500m}"
 manifests="$(envsubst '${RENDER_IMAGE} ${SIM_IMAGE} ${MODEL} ${REPLICAS} ${RENDER_CPU}' < deploy/model-servers.yaml)"
-kubectl -n "$NS" delete deployment sim --ignore-not-found --wait=true >/dev/null 2>&1 || true
+# In the foreground, so the wait covers the pods: by default only the Deployment is gone when kubectl returns, and the old
+# pods, still ready and with full caches, were counted (and scraped by run.sh) beside the new ones.
+kubectl -n "$NS" delete deployment sim --ignore-not-found --cascade=foreground --wait=true >/dev/null 2>&1 || true
 
 # The simulators tokenize through the render server at startup and exit if it is not answering yet, so it comes
 # first: everything but the sim Deployment, then the sims once render is ready.

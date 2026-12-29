@@ -357,6 +357,31 @@ class ScriptTests(unittest.TestCase):
                     server = json.loads(out.stdout)["model_server"]
                     self.assertEqual((server["render_cpu"], server["replicas"]), (recorded, 4))
 
+    def deploy_servers(self, folder: str, ready: str) -> tuple[subprocess.CompletedProcess, str]:
+        """deploy-servers.sh 4 against a kubectl that logs its arguments and reports these ready flags, one per pod."""
+        import os
+        import sys
+        log = Path(folder, "calls")
+        log.write_text("")
+        env = self.fake_commands(folder, kubectl=f'echo "$*" >> "{log}"\ncase "$*" in *current-context) echo kind-irb ;; '
+                                                 f'*"jsonpath={{range"*) printf "{ready}" ;; "apply -f -") cat >/dev/null ;; esac\n',
+                                 envsubst="exec cat\n", python3=f'exec "{sys.executable}" "$@"\n')
+        env["PYTHONPATH"] = os.pathsep.join(p for p in sys.path if p)
+        out = subprocess.run([str(ROOT / "scripts/deploy-servers.sh"), "4"], env=env, capture_output=True, text=True)
+        return out, log.read_text()
+
+    def test_the_old_model_servers_are_gone_before_new_ones_start(self):
+        # `kubectl delete --wait` returns once the Deployment is gone; its pods are collected in the background, up to 30
+        # seconds later. A second `make cluster` counted them too ("only 8 of 4 are ready") or scraped their caches.
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            out, calls = self.deploy_servers(d, "true\\n" * 4)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("model servers ready: 4", out.stdout)
+            delete = next(c for c in calls.splitlines() if "delete deployment sim" in c)
+            self.assertIn("--cascade=foreground", delete)
+            self.assertIn("--wait=true", delete)
+
     def test_model_servers_are_counted_only_after_every_pod_reports_ready(self):
         script = (ROOT / "scripts/deploy-servers.sh").read_text()
         rollout = script.index("rollout status deployment/sim")
