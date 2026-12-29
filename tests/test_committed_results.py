@@ -94,6 +94,28 @@ class DatasetIndexTests(unittest.TestCase):
                     self.assertIn(f"]({url})", cells[3], row)
 
 
+class DocumentClaimTests(unittest.TestCase):
+    """Sentences in the README and docs that sum up or compare datasets, each checked against the committed runs."""
+
+    def runs(self, dataset, mode):
+        return [load(p) for p in sorted((ROOT / "results" / dataset).glob("*.json")) if load(p)["mode"] == mode]
+
+    def median(self, dataset, mode, metric):
+        get = {"goodput": lambda r: r["summary"]["goodput"], "balance": lambda r: r["pods"]["balance"]}.get(
+            metric, lambda r: r["summary"]["ttft_ms"][metric])
+        return statistics.median(get(r) for r in self.runs(dataset, mode))
+
+    def text(self, path="README.md"):
+        return " ".join((ROOT / path).read_text().split())
+
+    def test_the_short_answer_names_the_best_router_on_eight_pods(self):
+        # It said prefix-active "still has the best median and tail"; prefix-active-p2 beat its p95 and p99 in every run.
+        self.assertLess(self.median("eight-pods", "prefix-active-p2", "p99"), self.median("eight-pods", "prefix-active", "p99"))
+        short = self.text().split("**The short answer so far.**")[1].split("## The traces")[0]
+        self.assertNotIn("best median and tail", short)
+        self.assertIn("still beats round-robin and load-aware on median, p99 and hits; at prefix weight 2 the tail is better again", short)
+
+
 class _OneRunDataset:
     """A dataset from one CI run: eight clean repeats of each router, a report and chart that regenerate exactly."""
     DIR = MODES_HERE = TITLE = REPORT_TITLE = None
