@@ -1,5 +1,5 @@
 # prefix-load-q8: prefix-load-aware's equal weights with the load scorer's queue threshold at 8, the pods' concurrency
-# limit, instead of 128, so a few waiting requests move a pod's load score as much as the prefix score can.
+# limit, instead of 128, so a few waiting requests move a pod's load score through its whole range, 0.5 down to 0.
 router:
   epp:
     pluginsConfigFile: benchmark.yaml

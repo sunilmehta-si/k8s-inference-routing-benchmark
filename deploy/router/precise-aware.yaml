@@ -1,6 +1,6 @@
 # precise-aware: prefix-aware with the estimate replaced by the truth. The endpoint picker subscribes to every
 # pod's KV-cache events and looks each prompt's token blocks up in that index, so the score is the share of the
-# prompt a pod really holds, including blocks that were evicted since. Ignores load like prefix-aware does.
+# prompt a pod really holds, without the blocks it has evicted since. Ignores load like prefix-aware does.
 router:
   epp:
     pluginsConfigFile: benchmark.yaml

@@ -290,6 +290,23 @@ class ScriptTests(unittest.TestCase):
         self.assertIn('--description "\\$DESCRIPTION"', run)            # read from the environment, not pasted in
         self.assertIn("{name: DESCRIPTION, value: '", run)
 
+    def test_a_routers_description_says_what_docs_scorers_says_of_it(self):
+        # run.sh records the description with every result. load-aware's said it reads running work (the scorer reads
+        # the waiting queue only), precise-aware's that evicted blocks count (the index drops them, which is its point),
+        # and prefix-load-q8's that the load score moves as far as the prefix score (0.5 at most, against 1).
+        def description(mode):
+            return subprocess.run(["bash", "-c", f". scripts/lib.sh && router_description {mode}"], cwd=ROOT,
+                                  capture_output=True, text=True, check=True).stdout
+        row = next(l for l in (ROOT / "docs/scorers.md").read_text().splitlines() if l.startswith("| [`load-aware-scorer`]"))
+        reads, _, gap = [c.strip() for c in row.strip("|").split("|")][1:4]
+        self.assertEqual((reads, gap), ("Waiting queue, scraped", "0.5"))
+        self.assertNotIn("queued and running", description("load-aware"))
+        self.assertIn("shortest waiting queue", description("load-aware"))
+        self.assertNotIn("including blocks that were evicted", description("precise-aware"))
+        self.assertIn("without the blocks it has evicted", description("precise-aware"))
+        self.assertNotIn("as much as the prefix score", description("prefix-load-q8"))
+        self.assertIn("0.5 down to 0", description("prefix-load-q8"))
+
     def test_polling_for_the_client_pod_survives_kubectl_failing_before_the_pod_exists(self):
         # kubectl exits 1 on .items[0] while the Job has no pod yet; under set -e the script used to stop there, silently
         # (cluster runs 49379210325 and 50583983852). Run run.sh's own polling lines with a kubectl that fails twice.

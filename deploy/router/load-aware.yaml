@@ -1,4 +1,4 @@
-# load-aware: pick the pod with the least queued and running work, from the pods' own vLLM metrics.
+# load-aware: pick the pod with the shortest waiting queue, from the pods' own vLLM metrics; running work is not read.
 # Ignores what the prompt is, so it balances well but finds a cached prefix only by chance.
 router:
   epp:
