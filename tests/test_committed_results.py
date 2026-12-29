@@ -184,6 +184,24 @@ class DocumentClaimTests(unittest.TestCase):
         self.assertNotIn("Four routers on kind", text)
         self.assertNotIn("three per CI run", text)
 
+    def test_what_the_methodology_says_of_the_servers_and_the_limits(self):
+        # "500m in every committed dataset" (render-cpu is the one at 1000m), "one trace, one cluster size" (two of
+        # each), and a simulator release the deployment no longer runs.
+        cpu, pods, traces, images = {}, set(), set(), set()
+        for d in sorted(p for p in (ROOT / "results").iterdir() if p.is_dir()):
+            for r in (load(p) for p in d.glob("*.json")):
+                server = r["cluster"]["model_server"]
+                cpu.setdefault(server.get("render_cpu", "500m"), set()).add(d.name)
+                pods.add(server["replicas"])
+                traces.add(r["trace"]["name"])
+                images.add(server["image"].rsplit(":", 1)[1])
+        self.assertEqual((cpu["1000m"], set(cpu)), ({"render-cpu"}, {"500m", "1000m"}))
+        self.assertEqual((len(traces), len(pods), images), (2, 2, {"v1.0.0"}))
+        text = self.text("docs/methodology.md")
+        self.assertIn("It is 500m in every committed dataset but `render-cpu`, which asks for 1000m", text)
+        self.assertIn("**Two traces, two pool sizes.**", text)
+        self.assertIn("The committed datasets all ran simulator v1.0.0", text)
+
 
 class _OneRunDataset:
     """A dataset from one CI run: eight clean repeats of each router, a report and chart that regenerate exactly."""

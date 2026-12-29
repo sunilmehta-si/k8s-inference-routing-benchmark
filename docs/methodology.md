@@ -56,8 +56,10 @@ refuses them side by side once both record it.
 
 ## The model servers
 
-Four replicas of the [llm-d vLLM simulator](https://github.com/llm-d/llm-d-inference-sim) v1.0.0, configured in
-[`deploy/model-servers.yaml`](../deploy/model-servers.yaml):
+Four replicas of the [llm-d vLLM simulator](https://github.com/llm-d/llm-d-inference-sim), configured in
+[`deploy/model-servers.yaml`](../deploy/model-servers.yaml). The committed datasets all ran simulator v1.0.0; a run
+today uses the release pinned in [`deploy/versions.env`](../deploy/versions.env), and `irb report` refuses to put the
+two side by side.
 
 - Latency: the simulator's "8B-class model on H100, balanced load" reference profile with the per-token calculator.
   Prefill is 30 ms plus 0.25 ms per prompt token not found in the prefix cache; decode is 12 ms per output token;
@@ -69,8 +71,8 @@ Four replicas of the [llm-d vLLM simulator](https://github.com/llm-d/llm-d-infer
   hit rate. A larger cache relative to the traffic would make every router look the same; a smaller one, none.
 
 The render server that tokenizes for the pods is also where the `precise-*` routers tokenize every prompt before
-routing it, so its CPU request is part of what they cost. It is 500m in every committed dataset; the cluster workflow's
-`render_cpu` input changes it, and a result records the value under `cluster.model_server.render_cpu`, so runs with
+routing it, so its CPU request is part of what they cost. It is 500m in every committed dataset but `render-cpu`, which
+asks for 1000m; the cluster workflow's `render_cpu` input changes it, and a result records the value under `cluster.model_server.render_cpu`, so runs with
 different values are refused side by side like any other server difference.
 
 ### Pool size
@@ -153,7 +155,7 @@ same servers, same tool version, no errors, the client kept up) applies across b
 
 - **A simulator is not a GPU.** It reproduces the timing model and the cache, not kernel effects such as batching
   efficiency changing with prompt mix. Conclusions are about routing decisions, not absolute latency.
-- **One trace, one cluster size.** Ratios of working set to cache, prompt lengths and load all move the result;
+- **Two traces, two pool sizes.** Ratios of working set to cache, prompt lengths and load all move the result;
   the workload spec makes each of them a parameter.
 - **CI runners are noisy neighbours.** Runs share a 4-CPU machine with the Kubernetes control plane. The pods'
   counters are exact, but what they count moves with timing: a router that weighs live load chooses differently
