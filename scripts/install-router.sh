@@ -8,7 +8,8 @@ require_context
 cd "$ROOT"
 
 mode="${1:?usage: install-router.sh MODE, one of: $(cd deploy/router && ls *.yaml | grep -vx common.yaml | sed s/.yaml$// | tr "\n" " ")}"
-[ -f "deploy/router/$mode.yaml" ] || { echo "no router configuration deploy/router/$mode.yaml" >&2; exit 2; }
+# common.yaml is the settings every router shares, not a router: alone it installed the chart's own scoring as 'common'.
+[ -f "deploy/router/$mode.yaml" ] && [ "$mode" != common ] || { echo "no router configuration deploy/router/$mode.yaml" >&2; exit 2; }
 
 src="${ROUTER_SRC:-$(mktemp -d)}"
 if [ ! -d "$src/.git" ]; then

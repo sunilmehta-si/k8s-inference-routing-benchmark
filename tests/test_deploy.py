@@ -310,6 +310,32 @@ class ScriptTests(unittest.TestCase):
                 out = subprocess.run(["bash", "-c", loop], env=env, capture_output=True, text=True)
                 self.assertEqual((out.returncode, out.stdout.strip()), (0, "reached"), line)
 
+    def fake_commands(self, folder: str, **bodies: str) -> dict:
+        """An environment whose PATH starts with these commands, each a shell script."""
+        import os
+        for name, body in bodies.items():
+            path = Path(folder, name)
+            path.write_text("#!/bin/sh\n" + body)
+            path.chmod(0o755)
+        return {**os.environ, "PATH": f"{folder}:{os.environ['PATH']}"}
+
+    def test_the_shared_settings_are_not_a_router_that_can_be_installed(self):
+        # The usage line and the Makefile say any file but common.yaml, and common was accepted: the chart came up with
+        # its own default scoring, and the run would have been recorded as a router called common.
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            env = self.fake_commands(d, kubectl="echo kind-irb\n", git="echo reached git >&2; exit 1\n", helm="exit 1\n")
+            for mode in ("common", "no-such-router"):
+                with self.subTest(mode=mode):
+                    out = subprocess.run([str(ROOT / "scripts/install-router.sh"), mode], env=env, capture_output=True, text=True)
+                    self.assertEqual(out.returncode, 2, out.stderr)
+                    self.assertIn(f"no router configuration deploy/router/{mode}.yaml", out.stderr)
+                    out = subprocess.run([str(ROOT / "scripts/run.sh"), mode, "smoke", f"{d}/out"], env=env, capture_output=True, text=True)
+                    self.assertEqual(out.returncode, 2, out.stderr)
+                    self.assertIn(f"no router configuration deploy/router/{mode}.yaml", out.stderr)
+            out = subprocess.run([str(ROOT / "scripts/install-router.sh"), "prefix-active"], env=env, capture_output=True, text=True)
+            self.assertIn("reached git", out.stderr)                              # a real one goes on to the chart
+
     def test_model_servers_are_counted_only_after_every_pod_reports_ready(self):
         script = (ROOT / "scripts/deploy-servers.sh").read_text()
         rollout = script.index("rollout status deployment/sim")

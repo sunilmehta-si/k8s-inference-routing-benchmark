@@ -14,6 +14,8 @@ cd "$ROOT"
 mode="${1:?usage: run.sh MODE WORKLOAD OUT [SPEEDUP] [REPEAT]}"; workload="${2:?workload}"; out="${3:?output directory}"
 speedup="${4:-1}"; repeat="${5:-1}"; name="$mode-r$repeat"
 [ -f "workloads/$workload.yaml" ] || { echo "no workload workloads/$workload.yaml" >&2; exit 2; }
+[ "$mode" = round-robin ] || { [ -f "deploy/router/$mode.yaml" ] && [ "$mode" != common ]; } \
+  || { echo "no router configuration deploy/router/$mode.yaml" >&2; exit 2; }
 [[ "$repeat" =~ ^[1-9][0-9]*$ ]] || { echo "REPEAT must be a whole number from 1, got '$repeat'" >&2; exit 2; }
 mkdir -p "$out"
 
