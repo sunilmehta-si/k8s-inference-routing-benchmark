@@ -139,6 +139,9 @@ def _cmd_run(args) -> int:
             raise ValueError(f"{flag} {path}: is a folder, not a file")
         if not os.access(path if path.exists() else path.parent, os.W_OK):
             raise ValueError(f"{flag} {path}: cannot be written")
+    # A device (/dev/null, /dev/stdout) takes both; a file keeps only the last one written.
+    if args.raw and Path(args.raw).resolve() == Path(args.output).resolve() and (Path(args.raw).is_file() or not Path(args.raw).exists()):
+        raise ValueError(f"--raw and --output are the same file, {args.output}; the raw measurements would replace the result")
     before = _scrape(args.scrape)
     print(f"irb: replaying {len(requests):,} requests against {args.url} as '{args.mode}'", file=sys.stderr)
     measured = client.run(args.url, args.model, requests, speedup=args.speedup, timeout=args.timeout, workers=args.workers)

@@ -289,6 +289,22 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(FakeLLM.bodies, [])                     # nothing was sent, so nothing was lost
                 self.assertFalse((self.d / "x.json").exists())
 
+    def test_raw_and_output_naming_one_file_are_refused_before_the_replay(self):
+        # The raw lines are written last, over the result: the command ended with its summary and exit 0, and the file
+        # held no result that report, compare or chart can read.
+        from .fakes import FakeLLM
+        for raw in (self.d / "x.json", self.d / "." / "sub" / ".." / "x.json"):
+            with self.subTest(raw=raw):
+                FakeLLM.bodies.clear()
+                code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x",
+                                      "--speedup", "8", "--raw", str(raw), "-o", str(self.d / "x.json")])
+                self.assertEqual(code, 2, err)
+                self.assertIn("--raw and --output are the same file", err)
+                self.assertEqual(FakeLLM.bodies, [])
+        code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x",
+                              "--speedup", "8", "--raw", "/dev/null", "-o", "/dev/null"])
+        self.assertEqual(code, 0, err)                                   # nothing is replaced there
+
     def test_the_recorded_fingerprint_is_the_trace_that_was_replayed(self):
         # It was read from the path again after the replay. A pipe (--trace <(irb trace generate ...)) is empty by then:
         # every trace had the sha256 of nothing, so runs of different traces were compared. A file regenerated during
