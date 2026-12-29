@@ -38,8 +38,9 @@ nothing to find, so this trace shows what prefix scoring costs when it cannot he
 gains on chat-rag-mix came from the cache or from the spread.
 
 [Its results](../results/one-off-heavy/README.md): the routers that pair the prefix scorer with a rescaled load
-scorer kept their whole latency advantage over round-robin and load-aware with hits at 3 to 4%, so that advantage is
-the load scoring; prefix scoring alone was less evenly loaded than round-robin in every run and no slower.
+scorer still beat round-robin and load-aware on median and p95 in every run with hits at 3 to 4%, so that part of
+their advantage is the load scoring: 6 to 7% off round-robin's median, against about a third on chat-rag-mix, and
+22 to 32% off its p99. Prefix scoring alone was less evenly loaded than round-robin in every run and no slower.
 
 ### Shared prefix, exactly
 

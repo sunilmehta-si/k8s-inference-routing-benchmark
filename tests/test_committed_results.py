@@ -136,6 +136,23 @@ class DocumentClaimTests(unittest.TestCase):
         self.assertIn(f"about 1.6x `prefix-active`'s ({min(service):.0f} to {max(service):.0f} against {min(router):.0f} to "
                       f"{max(router):.0f} ms, from different CI runs)", text)
 
+    def test_how_much_of_the_gain_survives_without_a_cache(self):
+        # "keep their whole latency advantage" on the control: the median's fell from about a third to 6 or 7%.
+        def off(dataset, router, metric):
+            return 1 - self.median(dataset, router, metric) / self.median(dataset, "round-robin", metric)
+        routers = ("router-default", "prefix-active", "prefix-active-p2")
+        median, p99 = [off("one-off-heavy", r, "p50") for r in routers], [off("one-off-heavy", r, "p99") for r in routers]
+        self.assertEqual((round(min(median) * 100), round(max(median) * 100)), (6, 7))
+        self.assertEqual((round(min(p99) * 100), round(max(p99) * 100)), (22, 32))
+        for r in ("router-default", "prefix-active-p2"):                      # beside round-robin in the same run
+            self.assertAlmostEqual(off("head-to-head", r, "p50"), 1 / 3, delta=0.02)
+        for path in ("README.md", "docs/methodology.md"):
+            text = self.text(path)
+            self.assertNotIn("whole latency advantage", text)
+            self.assertRegex(text, r"6 to 7% off round-robin's( median)?, against about a third")
+            self.assertIn("22 to 32% off its p99", text)
+        self.assertNotIn("about 25% off the p99", self.text())
+
 
 class _OneRunDataset:
     """A dataset from one CI run: eight clean repeats of each router, a report and chart that regenerate exactly."""

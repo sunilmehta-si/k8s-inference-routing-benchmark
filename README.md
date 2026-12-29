@@ -319,8 +319,8 @@ Medians:
 
 - **The three routers that beat prefix-plus-load on chat-rag-mix still win here, with no cache to find.** The chart's
   default, `prefix-active` and `prefix-active-p2` each beat round-robin and load-aware on median and p95 in every
-  run, and on p99 in every run but one (the default against load-aware, seven of eight): 6 to 7% off the median
-  and about 25% off the p99. The gain is the load scoring, not the cache: with
+  run, and on p99 in every run but one (the default against load-aware, seven of eight): 6 to 7% off
+  round-robin's median and 22 to 32% off its p99. The gain is the load scoring, not the cache: with
   one-off prompts of 400 to 1,500 words, which pod is a little less busy decides the wait.
 - **The queue-based load scorer beat round-robin only in the tail** (p95 and p99 in every run, the median in five
   of eight), and the three rescaled routers beat it everywhere.
@@ -420,7 +420,8 @@ times, about 17 a second ([run](https://github.com/sunilmehta-si/k8s-inference-r
 
 - **The router matters most when the pods are busy.** At twice the rate round-robin's median was
   about 1.6x `prefix-active`'s (115 to 121 against 71 to 74 ms, from different CI runs); at three times it is 3.6x
-  (298 against 83 ms), its p95 passes a second and a tenth of its requests miss the one-second objective. Every active router beat it on every latency and on goodput in every run.
+  (298 against 83 ms), its p95 passes a second and a tenth of its requests miss the one-second objective. Every
+  active router beat it on every latency and on goodput in every run.
 - **The precise index keeps its tail.** `precise-active` beat `prefix-active` on p99, goodput and the RAG p95 in
   every run, as at twice the rate; the median went to the estimate in seven of eight runs rather than eight, so the
   tokenizer round trip matters less as queueing grows.
@@ -461,8 +462,9 @@ What the sixteen datasets say, for someone choosing a router configuration today
 - **Use the precise prefix index when a load scorer sits beside it at weight 1.** It adds two to three points of hits
   and a better tail in every run, costs a tokenizer round trip at the median (10 to 13 ms here, hidden behind long
   prompts), and does not add hits at prefix weight 2. Leave speculative indexing off.
-- **The gain over a Service is the load scoring, not the cache.** On a trace where nothing repeats, the same routers
-  keep their whole latency advantage over round-robin and load-aware.
+- **Part of the gain over a Service is the load scoring, not the cache.** On a trace where nothing repeats, the same
+  routers still beat round-robin and load-aware on median and p95 in every run. The median gains less, 6 to 7% off
+  round-robin's, against about a third where prompts repeat; the tail still gains, 22 to 32% off its p99.
 - **The busier the pods, the more the router matters, and the less the routers differ.** At twice the trace's rate
   round-robin's median is about 1.6x `prefix-active`'s; at three times 3.6x, with a tenth of its requests over the
   objective; at four times it passes a second and half its requests miss, while every router stays under 170 ms.
