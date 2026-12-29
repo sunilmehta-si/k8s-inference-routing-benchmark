@@ -46,9 +46,24 @@ vllm:kv_cache_usage_perc{model_name="m"} NaN
         p = promtext.parse(self.TEXT)
         self.assertEqual((p[promtext.HITS], p[promtext.QUERIES], p[promtext.SUCCESS]), (300, 1000, 10))
         self.assertNotIn("garbage", p)
+        d = promtext.delta({promtext.HITS: 100, promtext.SUCCESS: 4}, p)
+        self.assertEqual((d[promtext.HITS], d[promtext.SUCCESS]), (200, 6))
         d = promtext.delta({promtext.HITS: 100, promtext.SUCCESS: 20}, p)
-        self.assertEqual(d[promtext.HITS], 200)
-        self.assertEqual(d[promtext.SUCCESS], 10)                       # counter reset: counts from zero
+        self.assertEqual((d[promtext.HITS], d[promtext.SUCCESS]), (300, 10))      # a counter went down: all count from zero
+
+    def test_a_restarted_pod_counts_from_zero_in_every_counter(self):
+        # Each counter was judged alone: the hits had gone down and counted from zero (500), the queries were already
+        # past their old value and counted from it (100), and the pod's hit rate was 500%.
+        before = {promtext.HITS: 600.0, promtext.QUERIES: 900.0, promtext.SUCCESS: 9.0}
+        after = {promtext.HITS: 500.0, promtext.QUERIES: 1000.0, promtext.SUCCESS: 10.0}
+        self.assertEqual(promtext.delta(before, after), after)
+        self.assertEqual(promtext.cluster_view({"sim-a": promtext.delta(before, after)})["prefix_cache_hit_rate"], 0.5)
+        # a labelled counter is absent until its first increment, so one that is gone says the same
+        gone = {promtext.QUERIES: 1000.0, promtext.SUCCESS: 10.0}
+        self.assertEqual(promtext.delta(before, gone), gone)
+        # a gauge that went down is a pod at work, not a restart
+        gauge = "vllm:num_requests_running"
+        self.assertEqual(promtext.delta({**before, gauge: 8.0}, {**before, promtext.SUCCESS: 12.0, gauge: 0.0})[promtext.SUCCESS], 3.0)
 
     def test_cluster_view_hit_rate_and_balance(self):
         view = promtext.cluster_view({
