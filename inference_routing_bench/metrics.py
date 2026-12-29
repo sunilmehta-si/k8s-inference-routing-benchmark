@@ -35,6 +35,7 @@ def summarize(results: list[Result], ttft_slo_s: float = 1.0) -> dict:
     tpot = [(r.e2e_s - r.ttft_s) / (r.output_chunks - 1) for r in ok if r.output_chunks > 1]
     span = max((r.scheduled_s + r.lateness_s + (r.e2e_s or 0) for r in results), default=0.0) - min(
         (r.scheduled_s + r.lateness_s for r in results), default=0.0)
+    slo_ms = round(ttft_slo_s * 1000, 3)
     lateness = pct([r.lateness_s for r in results], 95) or 0.0
     cached = [r for r in ok if r.cached_tokens is not None and r.prompt_tokens]
     out = {
@@ -48,7 +49,8 @@ def summarize(results: list[Result], ttft_slo_s: float = 1.0) -> dict:
         "tpot_ms": {"p50": _ms(pct(tpot, 50)), "p95": _ms(pct(tpot, 95))},
         "throughput": {"requests_per_s": round(len(ok) / span, 2) if span > 0 else None,
                        "output_tokens_per_s": round(sum(r.output_chunks for r in ok) / span, 1) if span > 0 else None},
-        "ttft_slo_ms": round(ttft_slo_s * 1000),
+        # As it was asked for: rounded to a whole number, 250.4 was recorded (and compared) as 250 and 0.4 as 0.
+        "ttft_slo_ms": int(slo_ms) if slo_ms == int(slo_ms) else slo_ms,
         "goodput": round(sum(1 for r in ok if r.ttft_s <= ttft_slo_s) / len(results), 4) if results else 0.0,
         "client": {"lateness_p95_ms": _ms(lateness), "kept_up": lateness <= MAX_CLIENT_LATENESS_S},
         "status_counts": {str(s): sum(1 for r in results if r.status == s) for s in sorted({r.status for r in results})},

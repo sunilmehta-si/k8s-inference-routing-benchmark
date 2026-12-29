@@ -22,6 +22,16 @@ class SummaryTests(unittest.TestCase):
         self.assertTrue(s["client"]["kept_up"])
         self.assertNotIn("server_cached_prompt_share", s)
 
+    def test_the_objective_is_recorded_as_it_was_applied(self):
+        # Goodput was scored against 100.4 ms and the result said 100, so a run scored against 100 passed as comparable
+        # though the same latencies give another goodput.
+        rs = [result("a", ttft=0.1002), result("b", ttft=0.05)]
+        loose, tight = metrics.summarize(rs, ttft_slo_s=100.4 / 1000), metrics.summarize(rs, ttft_slo_s=0.1)
+        self.assertEqual((loose["goodput"], tight["goodput"]), (1.0, 0.5))
+        self.assertEqual((loose["ttft_slo_ms"], tight["ttft_slo_ms"]), (100.4, 100))
+        self.assertIsInstance(metrics.summarize(rs, ttft_slo_s=1000.0 / 1000)["ttft_slo_ms"], int)      # as committed results have it
+        self.assertEqual(metrics.summarize(rs, ttft_slo_s=0.0004)["ttft_slo_ms"], 0.4)
+
     def test_a_client_that_fell_behind_is_flagged_and_cache_reports_are_summed(self):
         rs = [result(f"r{i}", lateness=1.0, cached=c, prompt=100) for i, c in enumerate((0, 80, 100))]
         s = metrics.summarize(rs)
