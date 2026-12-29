@@ -93,6 +93,20 @@ class DatasetIndexTests(unittest.TestCase):
                 for url in urls:                                          # every CI run the dataset came from is linked
                     self.assertIn(f"]({url})", cells[3], row)
 
+    def test_the_readme_counts_and_describes_every_router_and_dataset(self):
+        # The table under "seventeen ways" had twelve rows, none of them a precise-* router, and "What the sixteen
+        # datasets say" summed up seventeen.
+        readme = (ROOT / "README.md").read_text()
+        numbers = {16: "sixteen", 17: "seventeen", 18: "eighteen", 19: "nineteen", 20: "twenty"}
+        routers = sorted(p.stem for p in (ROOT / "deploy/router").glob("*.yaml") if p.stem != "common")
+        table = readme.split("| Router | What it looks at |")[1].split("\n\n")[0]
+        for router in ["round-robin", *routers]:
+            self.assertIn(f"\n| `{router}` | ", table)
+        self.assertIn(f"through {numbers[len(routers) + 1]} ways of spreading requests", readme)
+        self.assertIn(f"The last {numbers[len(routers)]} are the [llm-d Router]", readme)
+        datasets = sum(1 for p in (ROOT / "results").iterdir() if p.is_dir())
+        self.assertIn(f"What the {numbers[datasets]} datasets say", readme)
+
 
 class DocumentClaimTests(unittest.TestCase):
     """Sentences in the README and docs that sum up or compare datasets, each checked against the committed runs."""

@@ -23,8 +23,13 @@ prefix cache over real token blocks.
 | `router-default` | The router chart's own default: waiting queue 2, KV-cache utilization 2, prefix 3. |
 | `prefix-active-p2` | `prefix-active` with the prefix weighted 2. |
 | `prefix-active-a2` | `prefix-active` with the in-flight count weighted 2. |
+| `precise-aware` | `prefix-aware` on the pods' real cache contents, read from their KV-cache events, not on where earlier prompts went. |
+| `precise-active` | `prefix-active` on the pods' real cache contents. |
+| `precise-queue` | `prefix-queue` on the pods' real cache contents. |
+| `precise-active-p2` | `prefix-active-p2` on the pods' real cache contents. |
+| `precise-active-spec` | `precise-active`, with a prompt's blocks credited to the chosen pod at once instead of when its event arrives. |
 
-The last eleven are the [llm-d Router](https://github.com/llm-d/llm-d-router) v1.0.0 (Envoy plus the endpoint picker
+The last sixteen are the [llm-d Router](https://github.com/llm-d/llm-d-router) v1.0.0 (Envoy plus the endpoint picker
 that implements the [Gateway API Inference Extension](https://github.com/kubernetes-sigs/gateway-api-inference-extension)'s
 `InferencePool`) with one scoring configuration changed between them. Everything else, the trace, the model servers,
 their latency profile and cache, is identical, and every router starts on its own cluster with empty caches.
@@ -451,7 +456,7 @@ Claims above are directions that held in every run unless they say otherwise;
 
 ## What to use
 
-What the sixteen datasets say, for someone choosing a router configuration today:
+What the seventeen datasets say, for someone choosing a router configuration today:
 
 - **Put a rescaled load scorer beside the prefix scorer.** `prefix-active` (prefix 1, `active-request-scorer` 1) beat
   prefix-plus-`load-aware` on median, p95 and p99 in every run and spread the work as evenly as load-aware routing.
