@@ -35,9 +35,9 @@ for the router's `active-request-scorer` did: in eight runs `prefix-active` beat
 p99 time to first token and spread the work as evenly as load-aware routing, keeping 76% hits. With the prefix at
 weight 2 it keeps 83%, level with the router chart's own default, with the best p95. On eight pods the prefix
 routers' pile-up doubles while `prefix-active` stays even and still beats round-robin and load-aware on median, p99
-and hits; at prefix weight 2 the tail is better again, for some of the spread. Reading the pods' real cache contents from their KV-cache events instead of the picker's estimate adds two to three points of hits
-and a better tail in every run, for a tokenizer round trip at the median; at prefix weight 2 it spreads the pile-up
-instead of adding hits.
+and hits; at prefix weight 2 the tail is better again, for some of the spread. Reading the pods' real cache contents
+from their KV-cache events instead of the picker's estimate adds two to three points of hits and a better tail in
+every run, for a tokenizer round trip at the median; at prefix weight 2 it spreads the pile-up instead of adding hits.
 [The scorer comparison](#do-the-routers-other-load-scorers-spread-the-work), [the weights](#what-does-each-weight-buy-prefix-active),
 [eight pods](#does-the-pile-up-grow-with-the-pool) and [the real cache picture](#does-the-real-cache-picture-beat-the-estimate)
 have the numbers.
@@ -418,9 +418,9 @@ times, about 17 a second ([run](https://github.com/sunilmehta-si/k8s-inference-r
 | prefix-active-p2 | 85 ms | 559 ms | 836 ms | **83.1%** | 0.90 | 99.4% |
 | precise-active-p2 | 95 ms | **538 ms** | **718 ms** | 83.0% | 0.87 | **100.0%** |
 
-- **The router matters most when the pods are busy.** At twice the rate round-robin's median was 1.8x
-  `prefix-active`'s; at three times it is 3.6x (298 against 83 ms), its p95 passes a second and a tenth of its
-  requests miss the one-second objective. Every active router beat it on every latency and on goodput in every run.
+- **The router matters most when the pods are busy.** At twice the rate round-robin's median was
+  about 1.6x `prefix-active`'s (115 to 121 against 71 to 74 ms, from different CI runs); at three times it is 3.6x
+  (298 against 83 ms), its p95 passes a second and a tenth of its requests miss the one-second objective. Every active router beat it on every latency and on goodput in every run.
 - **The precise index keeps its tail.** `precise-active` beat `prefix-active` on p99, goodput and the RAG p95 in
   every run, as at twice the rate; the median went to the estimate in seven of eight runs rather than eight, so the
   tokenizer round trip matters less as queueing grows.
@@ -464,7 +464,7 @@ What the sixteen datasets say, for someone choosing a router configuration today
 - **The gain over a Service is the load scoring, not the cache.** On a trace where nothing repeats, the same routers
   keep their whole latency advantage over round-robin and load-aware.
 - **The busier the pods, the more the router matters, and the less the routers differ.** At twice the trace's rate
-  round-robin's median is 1.8x `prefix-active`'s; at three times 3.6x, with a tenth of its requests over the
+  round-robin's median is about 1.6x `prefix-active`'s; at three times 3.6x, with a tenth of its requests over the
   objective; at four times it passes a second and half its requests miss, while every router stays under 170 ms.
   Past three times the rate, differences among the routers stop holding; the choice among them is for a loaded
   cluster, the choice to have one is for a saturated one.

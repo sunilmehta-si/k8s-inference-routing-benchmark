@@ -121,6 +121,21 @@ class DocumentClaimTests(unittest.TestCase):
         self.assertIn(f"and {1 - goodput:.0%} of its requests miss the objective", self.text())
         self.assertIn(f"passes a second, goodput {goodput:.0%}", self.text())
 
+    def test_how_far_round_robin_trails_at_twice_the_rate(self):
+        # "1.8x" is what eight pods gave (116 against 67 ms). On the four pods of the sentence, no pair of medians in
+        # any dataset at twice the rate reaches it.
+        def medians(mode):
+            return [self.median(d.name, mode, "p50") for d in sorted((ROOT / "results").iterdir())
+                    if (first := next(iter(self.runs(d.name, mode)), None)) and first["trace"]["name"] == "chat-rag-mix"
+                    and first["cluster"]["model_server"]["replicas"] == 4 and not d.name.startswith("speedup-")]
+        service, router = medians("round-robin"), medians("prefix-active")
+        self.assertLess(max(service) / min(router), 1.75)
+        self.assertEqual(f"{statistics.median(service) / statistics.median(router):.1f}", "1.6")
+        text = self.text()
+        self.assertNotIn("1.8x", text)
+        self.assertIn(f"about 1.6x `prefix-active`'s ({min(service):.0f} to {max(service):.0f} against {min(router):.0f} to "
+                      f"{max(router):.0f} ms, from different CI runs)", text)
+
 
 class _OneRunDataset:
     """A dataset from one CI run: eight clean repeats of each router, a report and chart that regenerate exactly."""
