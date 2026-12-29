@@ -428,7 +428,7 @@ times, about 17 a second ([run](https://github.com/sunilmehta-si/k8s-inference-r
   `prefix-active` in every run and a worse load balance in every run; the p99 was not settled.
 
 **At four times the rate the pods saturate** ([run](https://github.com/sunilmehta-si/k8s-inference-routing-benchmark/actions/runs/41388067230),
-[full results](results/speedup-4/README.md)): round-robin's median passes a second (1,096 ms) and 47% of its requests
+[full results](results/speedup-4/README.md)): round-robin's median passes a second (1,096 ms) and 53% of its requests
 miss the objective, while every router keeps a median of 130 to 170 ms and 95 to 98% goodput and beat the Service on
 every latency, goodput and hits in every run. Among the routers two differences held in every run, both
 `precise-active` over `prefix-active-p2`: the median and the RAG p95. With queues this deep the run-to-run ranges are

@@ -115,6 +115,12 @@ class DocumentClaimTests(unittest.TestCase):
         self.assertNotIn("best median and tail", short)
         self.assertIn("still beats round-robin and load-aware on median, p99 and hits; at prefix weight 2 the tail is better again", short)
 
+    def test_what_saturation_costs_the_service(self):
+        # "47% of its requests miss the objective": 47% is the goodput, the share that met it.
+        goodput = self.median("speedup-4", "round-robin", "goodput")
+        self.assertIn(f"and {1 - goodput:.0%} of its requests miss the objective", self.text())
+        self.assertIn(f"passes a second, goodput {goodput:.0%}", self.text())
+
 
 class _OneRunDataset:
     """A dataset from one CI run: eight clean repeats of each router, a report and chart that regenerate exactly."""
