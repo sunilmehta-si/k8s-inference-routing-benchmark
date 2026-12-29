@@ -202,6 +202,13 @@ class DocumentClaimTests(unittest.TestCase):
         self.assertIn("**Two traces, two pool sizes.**", text)
         self.assertIn("The committed datasets all ran simulator v1.0.0", text)
 
+    def test_the_weight_two_pile_up_on_eight_pods_in_each_dataset(self):
+        # "balance 0.52, as in the eight-pod dataset": that one has 0.60, as the README says.
+        self.assertAlmostEqual(self.median("precise-eight-pods", "prefix-active-p2", "balance"), 0.52, delta=0.0051)
+        self.assertAlmostEqual(self.median("eight-pods", "prefix-active-p2", "balance"), 0.60, delta=0.0051)     # 0.595
+        self.assertIn("(balance 0.52, against 0.60 in the eight-pod dataset)", self.text("docs/scorers.md"))
+        self.assertIn("its pile-up comes back (balance 0.52 and 0.60 in two datasets)", self.text())
+
 
 class _OneRunDataset:
     """A dataset from one CI run: eight clean repeats of each router, a report and chart that regenerate exactly."""

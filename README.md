@@ -463,8 +463,8 @@ What the seventeen datasets say, for someone choosing a router configuration tod
   prefix-plus-`load-aware` on median, p95 and p99 in every run and spread the work as evenly as load-aware routing.
   The router's `load-aware-scorer` cannot pull a request off a cached pod at any weight or threshold tried.
 - **Weight the prefix 2 when cache hits matter more than spread.** `prefix-active-p2` has the most hits and the best
-  p95 of any router on four pods; on eight pods its pile-up comes back (balance 0.52), so on a larger pool keep the
-  prefix at 1 or use the precise index, which spreads it.
+  p95 of any router on four pods; on eight pods its pile-up comes back (balance 0.52 and 0.60 in two datasets), so on
+  a larger pool keep the prefix at 1 or use the precise index, which spreads it.
 - **Use the precise prefix index when a load scorer sits beside it at weight 1.** It adds two to three points of hits
   and a better tail in every run, costs a tokenizer round trip at the median (10 to 13 ms here, hidden behind long
   prompts), and does not add hits at prefix weight 2. Leave speculative indexing off.
