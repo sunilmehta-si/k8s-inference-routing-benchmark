@@ -89,6 +89,28 @@ class GenerateTests(unittest.TestCase):
                     with self.assertRaisesRegex(SpecError, message):
                         load_spec(path)
 
+    def test_yaml_names_and_keys_that_are_not_text(self):
+        # YAML reads an unquoted `no:` or `1:` as a boolean or a number. The message joined the unknown keys as strings
+        # and was a TypeError; so was a list for a name. Tenants 1 and "1" passed as two names and gave their requests
+        # the same ids, a trace every reader refuses.
+        single = {"per_minute": 60, "words": 5}
+        cases = [
+            ({"no": 1, 1: 2}, r"unknown key\(s\) 1, no"),
+            ({False: 1}, r"unknown key\(s\) False"),
+            ({"tenants": [{"name": "a", "single": {**single, 1: 2}}]}, r"unknown key\(s\) 1"),
+            ({"tenants": [{"name": ["a"], "single": single}]}, "unique name"),
+            ({"tenants": [{"name": 1, "single": single}, {"name": "1", "single": single}]}, "unique name"),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d, "s.yaml")
+            for change, message in cases:
+                with self.subTest(message=message, change=change):
+                    path.write_text(yaml.safe_dump({**spec(single=single), **change}, sort_keys=False))
+                    with self.assertRaisesRegex(SpecError, message):
+                        load_spec(path)
+            path.write_text(yaml.safe_dump(spec(single=single) | {"tenants": [{"name": 2024, "single": single}]}))
+            self.assertEqual(load_spec(path)["tenants"][0]["name"], 2024)               # a number alone is still a name
+
     def test_a_rate_or_time_that_is_not_finite_is_refused(self):
         # YAML reads .inf and .nan as numbers, and both passed "a number >= 0": NaN fails every comparison, so the
         # arrivals loop never reached the end of the trace and generated until memory ran out, and an infinite think
