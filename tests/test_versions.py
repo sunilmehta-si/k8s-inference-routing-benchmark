@@ -79,6 +79,22 @@ class CompareTests(unittest.TestCase):
         self.assertTrue(rows["RENDER_IMAGE"].adoptable_now(TODAY))               # the final release is out and old enough
         self.assertEqual(rows["KIND_VERSION"].status, "current")
 
+    def test_a_pin_at_a_release_candidate_is_ordered_against_the_releases(self):
+        # v0.35.0rc1 against v0.34.0 was "unknown", which counts as behind: the report called the older release
+        # adoptable and --strict failed until the pin was moved back to it.
+        for pinned in ("v0.35.0rc1", "v0.34.1-rc.1", "v1.0.0-beta", "v1.0.0b2"):
+            with self.subTest(pinned=pinned):
+                self.assertEqual(compare(pinned, "v0.34.0"), "current")
+        row = Row("RENDER_IMAGE", "vllm-project/vllm", "v0.35.0rc1", Release("v0.34.0", date(2026, 10, 1)))
+        self.assertFalse(row.adoptable_now(TODAY))
+        self.assertIn("0 of 1 behind upstream", markdown([row], TODAY))
+        for pinned in ("v0.34.0rc1", "v0.33.0-rc.2"):                          # its own release, or a later one, is out
+            self.assertEqual(compare(pinned, "v0.34.0"), "unknown")
+        # and when the latest is too new, the release the candidate preceded is named once it is old enough
+        releases = [Release("v0.35.0", date(2026, 10, 30)), Release("v0.34.0", date(2026, 10, 1)), Release("v0.33.0", date(2026, 9, 1))]
+        self.assertEqual(newest_ready("v0.34.0rc1", releases, TODAY), releases[1])
+        self.assertIsNone(newest_ready("v0.35.0rc1", releases, TODAY))
+
 
 class GithubApiTests(unittest.TestCase):
     LATEST = {"tag_name": "v1.2.3", "published_at": "2026-10-20T08:00:00Z"}
