@@ -1,3 +1,4 @@
+import http.client
 import io
 import json
 import os
@@ -129,6 +130,16 @@ class GithubApiTests(unittest.TestCase):
         self.assertEqual(seen[0].get_header("Authorization"), "Bearer t0k")
         _, seen = self.read({"/releases?per_page=50": self.LISTING})
         self.assertIsNone(seen[0].get_header("Authorization"))
+
+    def test_an_answer_cut_short_is_a_versions_error(self):
+        # http.client.IncompleteRead is neither an OSError nor a ValueError: `irb versions` ended in a traceback.
+        class CutShort(FakeResponse):
+            def read(self, *args):
+                raise http.client.IncompleteRead(b"[{", 500)
+        with mock.patch.object(versions.urllib.request, "urlopen", lambda request, timeout=None: CutShort(None)):
+            for lookup in (versions.github_latest, versions.github_stable, lambda repo: versions.github_release_body(repo, "v1.0.0")):
+                with self.assertRaisesRegex(VersionsError, "IncompleteRead"):
+                    lookup("o/r")
 
     def test_the_release_notes_come_back_as_text(self):
         urlopen, _ = serving({"/releases/tags/v1.2.3": {"body": "notes"}})
