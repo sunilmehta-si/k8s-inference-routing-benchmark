@@ -37,13 +37,18 @@ done < <(kubectl -n "$NS" get pods -l app=sim -o jsonpath='{range .items[*]}{.me
 [ "${#scrape[@]}" -gt 0 ] || { echo "no model server pods" >&2; exit 1; }
 
 replicas="$(kubectl -n "$NS" get deployment sim -o jsonpath='{.spec.replicas}')"
-cluster="$(python3 - "$replicas" <<'PY'
+# Read from the cluster like the replicas: RENDER_CPU is set for deploy-servers.sh, and a run started without it recorded
+# the default whatever the render server had been given.
+render_cpu="$(kubectl -n "$NS" get deployment render -o jsonpath='{.spec.template.spec.containers[0].resources.requests.cpu}')"
+cluster="$(python3 - "$replicas" "$render_cpu" <<'PY'
 import json, os, sys, yaml
 docs = yaml.safe_load_all(open("deploy/model-servers.yaml"))
 cfg = next(yaml.safe_load(d["data"]["config.yaml"]) for d in docs if d and d.get("kind") == "ConfigMap")
+cpu = sys.argv[2]                       # Kubernetes gives 1000m back as 1; recorded in millicores, as it is asked for
+cpu = cpu if cpu.endswith("m") else f"{round(float(cpu) * 1000)}m"
 print(json.dumps({"kind_node_image": os.environ["KIND_NODE_IMAGE"], "router": os.environ["ROUTER_VERSION"],
                   "model_server": {"image": os.environ["SIM_IMAGE"].split("@")[0], "replicas": int(sys.argv[1]),
-                                   "tokenizer": os.environ["MODEL"], "render_cpu": os.environ.get("RENDER_CPU", "500m"),
+                                   "tokenizer": os.environ["MODEL"], "render_cpu": cpu,
                                    "config": cfg}}))
 PY
 )"

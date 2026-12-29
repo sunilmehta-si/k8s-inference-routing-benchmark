@@ -336,6 +336,27 @@ class ScriptTests(unittest.TestCase):
             out = subprocess.run([str(ROOT / "scripts/install-router.sh"), "prefix-active"], env=env, capture_output=True, text=True)
             self.assertIn("reached git", out.stderr)                              # a real one goes on to the chart
 
+    def test_a_run_records_the_render_cpu_the_cluster_has(self):
+        # deploy-servers.sh takes RENDER_CPU from its environment and run.sh took it from its own: run by hand as two
+        # commands, a render server at 1000m was recorded as 500m and compared with runs at 500m.
+        import os
+        import sys
+        import tempfile
+        script = (ROOT / "scripts/run.sh").read_text()
+        block = script[script.index('replicas="$(kubectl'):script.index('job="irb-$mode"')]
+        with tempfile.TemporaryDirectory() as d:
+            for given, recorded in (("1", "1000m"), ("500m", "500m"), ("1500m", "1500m"), ("2", "2000m")):
+                env = self.fake_commands(d, kubectl=f'case "$*" in *"deployment sim"*) echo 4 ;; *"deployment render"*) echo {given} ;; esac\n',
+                                         python3=f'exec "{sys.executable}" "$@"\n')
+                env = {**env, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+                env.pop("RENDER_CPU", None)
+                with self.subTest(given=given):
+                    out = subprocess.run(["bash", "-c", f'set -euo pipefail\n. scripts/lib.sh\n{block}\nprintf %s "$cluster"'],
+                                         cwd=ROOT, env=env, capture_output=True, text=True)
+                    self.assertEqual(out.returncode, 0, out.stderr)
+                    server = json.loads(out.stdout)["model_server"]
+                    self.assertEqual((server["render_cpu"], server["replicas"]), (recorded, 4))
+
     def test_model_servers_are_counted_only_after_every_pod_reports_ready(self):
         script = (ROOT / "scripts/deploy-servers.sh").read_text()
         rollout = script.index("rollout status deployment/sim")
@@ -400,7 +421,7 @@ class WorkflowTests(unittest.TestCase):
         deploy = (ROOT / "scripts/deploy-servers.sh").read_text()
         self.assertIn('export RENDER_CPU="${RENDER_CPU:-500m}"', deploy)
         self.assertIn("${RENDER_CPU}", deploy.split("envsubst", 1)[1].split("\n", 1)[0])
-        self.assertIn('"render_cpu": os.environ.get("RENDER_CPU", "500m")', (ROOT / "scripts/run.sh").read_text())
+        self.assertIn("get deployment render -o jsonpath", (ROOT / "scripts/run.sh").read_text())
         self.assertIn("cpu: ${RENDER_CPU}", (ROOT / "deploy/model-servers.yaml").read_text())
         self.assertIn('scripts/run.sh "$MODE" "$WORKLOAD" out "$SPEEDUP" "$REPEAT"', steps)
         uploads = [s["with"]["name"] for s in run["steps"] if "upload-artifact" in s.get("uses", "")]
