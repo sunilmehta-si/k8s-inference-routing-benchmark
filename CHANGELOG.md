@@ -67,6 +67,22 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 - The workload files' headers state the numbers their traces have: in `one-off-heavy` 3% of the prompt words were sent
   before, against 86% in `chat-rag-mix`, where the header said a fifth of the shared prefix; `smoke` runs at a quarter
   of the rate, not a third. A test reads the headers against the traces.
+- `irb run` takes the trace's fingerprint from the bytes it replayed. A trace on a pipe always got the hash of
+  nothing, so runs of different traces passed as comparable.
+- A pod that restarts during a run counts all its counters from zero. Judged one by one they could give a hit rate
+  of 500%.
+- `irb run` refuses `--raw` and `--output` naming one file, and records a `--ttft-slo-ms` that is not a whole number
+  as given; 100.4 was recorded as 100.
+- `irb versions` reports a GitHub answer cut short instead of a traceback, and no longer calls an older release
+  adoptable when the pin is a release candidate of a newer one.
+- Workload specs: keys and tenant names that YAML does not read as text are refused by name, and so are the tenants
+  `1` and `"1"`, whose requests got the same ids.
+- Cluster scripts: `common` is not a router; the render server's CPU is recorded from the cluster, not from the
+  shell; the pods of an earlier run are gone before the new ones are counted; and no ready pod at all is reported.
+- README and docs against the recorded results, which are unchanged. Where no prompt repeats, the routers keep part
+  of their gain over a Service, not all of it: 6 to 7% off the median, against about a third. On eight pods
+  `prefix-active-p2` has the best tail. At four times the rate 53% of round-robin's requests miss the objective; 47%
+  was the share that met it. On four pods its median is about 1.6x `prefix-active`'s, not 1.8x.
 
 ### Tests
 - The README's traces table (rates, 40 documents, 94% one-off, 3% shared) and the methodology's workload numbers are
