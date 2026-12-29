@@ -382,6 +382,16 @@ class ScriptTests(unittest.TestCase):
             self.assertIn("--cascade=foreground", delete)
             self.assertIn("--wait=true", delete)
 
+    def test_no_ready_model_server_is_reported(self):
+        # `grep -c` prints 0 and exits 1 when nothing matches: under set -e the script ended there without a word.
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            for ready, count in (("false\\n" * 4, 0), ("true\\nfalse\\n", 1)):
+                with self.subTest(count=count):
+                    out, _ = self.deploy_servers(d, ready)
+                    self.assertEqual(out.returncode, 1)
+                    self.assertIn(f"only {count} of 4 model servers are ready", out.stderr)
+
     def test_model_servers_are_counted_only_after_every_pod_reports_ready(self):
         script = (ROOT / "scripts/deploy-servers.sh").read_text()
         rollout = script.index("rollout status deployment/sim")
