@@ -289,6 +289,40 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(FakeLLM.bodies, [])                     # nothing was sent, so nothing was lost
                 self.assertFalse((self.d / "x.json").exists())
 
+    def test_the_recorded_fingerprint_is_the_trace_that_was_replayed(self):
+        # It was read from the path again after the replay. A pipe (--trace <(irb trace generate ...)) is empty by then:
+        # every trace had the sha256 of nothing, so runs of different traces were compared. A file regenerated during
+        # the replay gave the new trace's hash, and one deleted meanwhile lost the run.
+        import hashlib
+        import os
+        import threading
+        expected = "sha256:" + hashlib.sha256(self.trace.read_bytes()).hexdigest()
+        pipe = self.d / "trace.pipe"
+        os.mkfifo(pipe)
+
+        def feed():
+            pipe.write_bytes(self.trace.read_bytes())
+            try:                                                         # a second read, if there is one, finds the pipe empty
+                os.close(os.open(pipe, os.O_WRONLY))
+            except OSError:
+                pass
+        threading.Thread(target=feed, daemon=True).start()
+        base = ["run", "--url", self.url, "--model", "m", "--mode", "x", "--speedup", "8", "-o", str(self.d / "x.json")]
+        code, _, err = quiet([*base, "--trace", str(pipe)])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(load(self.d / "x.json")["trace"]["fingerprint"], expected)
+        replay = client.run
+
+        def replay_then_lose_the_trace(*args, **kwargs):
+            measured = replay(*args, **kwargs)
+            self.trace.unlink()
+            return measured
+
+        with mock.patch.object(client, "run", side_effect=replay_then_lose_the_trace):
+            code, _, err = quiet([*base, "--trace", str(self.trace)])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(load(self.d / "x.json")["trace"]["fingerprint"], expected)
+
     def test_the_raw_measurements_land_in_a_folder_that_did_not_exist(self):
         raw = self.d / "new" / "dir" / "raw.jsonl"
         code, _, err = quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "x",

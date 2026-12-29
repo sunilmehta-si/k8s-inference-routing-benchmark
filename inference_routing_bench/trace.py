@@ -88,11 +88,22 @@ def _check(raw: dict, line: int) -> Request:
 
 
 def load(path: str | Path) -> list[Request]:
+    return read(path)[0]
+
+
+def read(path: str | Path) -> tuple[list[Request], str]:
+    """The requests and the fingerprint of the same bytes, for a caller that needs both: a pipe can be read only once,
+    and a file can be regenerated while it is being replayed."""
+    data = Path(path).read_bytes()
+    return _parse(data.decode("utf-8"), path), _sha256(data)
+
+
+def _parse(text: str, path: str | Path) -> list[Request]:
     requests: list[Request] = []
     seen: set[str] = set()
     # Split at "\n" only: splitlines also splits at U+2028, U+2029 and U+0085, which JSON allows inside a string, so a
     # prompt holding one was cut in two. JSON lines are UTF-8 whatever the locale says.
-    for n, line in enumerate(Path(path).read_text(encoding="utf-8").split("\n"), start=1):
+    for n, line in enumerate(text.split("\n"), start=1):
         if not line.strip():
             continue
         try:
@@ -117,7 +128,11 @@ def dump(requests: list[Request], path: str | Path) -> None:
 
 def fingerprint(path: str | Path) -> str:
     """sha256 of the trace file, recorded with every result so a result names exactly what it replayed."""
-    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return _sha256(Path(path).read_bytes())
+
+
+def _sha256(data: bytes) -> str:
+    return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
 def stats(requests: list[Request]) -> dict:

@@ -107,7 +107,7 @@ def _scrape(targets: list[str], timeout: float = 10.0) -> dict[str, dict[str, fl
 def _cmd_run(args) -> int:
     from . import client, results
     from .promtext import cluster_view, delta
-    from .trace import fingerprint, load
+    from .trace import read
     # Checked before anything is scraped or sent: --timeout 0 made every socket non-blocking and failed every request,
     # --ttft-slo-ms 0 gave a goodput of 0, and --repeat 0 wrote a result no dataset or run.sh accepts.
     for flag, value, ok in (("--repeat", args.repeat, args.repeat >= 1), ("--speedup", args.speedup, args.speedup > 0),
@@ -119,7 +119,9 @@ def _cmd_run(args) -> int:
             raise ValueError(f"{flag} must be a finite number, got {value}")
         if not ok or value != value:                                   # value != value: NaN, which every comparison fails
             raise ValueError(f"{flag} must be {'at least 1' if flag in ('--repeat', '--workers') else 'positive'}, got {value}")
-    requests = load(args.trace)
+    # Both from one read: the fingerprint used to be taken from the path once the replay was over, so a trace on a pipe
+    # got the hash of nothing, the same for every trace, and one regenerated meanwhile the hash of what was not replayed.
+    requests, fingerprint = read(args.trace)
     # Read before the replay: a missing or broken file used to fail after it, losing the whole run's measurements.
     cluster = json.loads(Path(args.cluster).read_text()) if args.cluster else None
     if cluster is not None and not isinstance(cluster, dict):
@@ -151,7 +153,7 @@ def _cmd_run(args) -> int:
             print(f"irb: {pods_error}; keeping the measurements without the pods' view", file=sys.stderr)
         else:
             pods = cluster_view({name: delta(before.get(name, {}), after[name]) for name in after})
-    run = results.build(args.mode, Path(args.trace).stem, fingerprint(args.trace), measured, pods, cluster,
+    run = results.build(args.mode, Path(args.trace).stem, fingerprint, measured, pods, cluster,
                         args.ttft_slo_ms / 1000, args.description, args.repeat, speedup=args.speedup)
     if pods_error:
         run["pods_error"] = pods_error
