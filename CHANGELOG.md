@@ -83,6 +83,20 @@ All notable changes to this project. The format follows [Keep a Changelog](https
   of their gain over a Service, not all of it: 6 to 7% off the median, against about a third. On eight pods
   `prefix-active-p2` has the best tail. At four times the rate 53% of round-robin's requests miss the objective; 47%
   was the share that met it. On four pods its median is about 1.6x `prefix-active`'s, not 1.8x.
+- **Cluster scripts name the kind context in every command.** It was checked once at the start, so switching kubectl to
+  another cluster mid-script sent the rest there. A failed delete of the old model servers stops the script; their warm
+  caches were reported ready.
+- A stream that sends only keep-alive comments times out; `irb run` waited for a stuck server behind a gateway for
+  ever. The CA certificates are loaded once, before the clock starts, and no longer count in an https request's TTFT.
+- Output tokens per second counts the tokens the server reports, not stream chunks.
+- `irb compare`: a run that answered nothing loses its repeat. It was skipped, so a router that failed a whole run
+  could be better "in every run". No committed result has such a run.
+- A result file without a field the reports read is refused by name, as is a versions.env without `KIND_NODE_IMAGE`.
+  Files are UTF-8 whatever the locale; under Latin-1 `irb report -o` emptied the file it was replacing.
+- README and methodology, results unchanged: the head-to-head outlier's seven sibling runs had a p99 of 650 to 667 ms,
+  not 650 to 720; of the three prefix routers in the load-weight run only `prefix-load-2x` beat both baselines' median
+  in every run; on the control the rescaled routers won the median and p95 in every run, not every latency; and the
+  methodology names the datasets that came from several CI runs.
 
 ### Tests
 - The README's traces table (rates, 40 documents, 94% one-off, 3% shared) and the methodology's workload numbers are
