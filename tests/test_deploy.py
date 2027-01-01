@@ -381,8 +381,8 @@ class ScriptTests(unittest.TestCase):
         import sys
         log = Path(folder, "calls")
         log.write_text("")
-        env = self.fake_commands(folder, kubectl=f'echo "$*" >> "{log}"\ncase "$*" in {first} *current-context) echo kind-irb ;; '
-                                                 f'*"jsonpath={{range"*) printf "{ready}" ;; "apply -f -") cat >/dev/null ;; esac\n',
+        env = self.fake_commands(folder, kubectl=f'printf "%s\\n" "$*" >> "{log}"\ncase "$*" in {first} *current-context) echo kind-irb ;; '
+                                                 f'*"jsonpath={{range"*) printf "{ready}" ;; *"apply -f -") cat >/dev/null ;; esac\n',
                                  envsubst="exec cat\n", python3=f'exec "{sys.executable}" "$@"\n')
         env["PYTHONPATH"] = os.pathsep.join(p for p in sys.path if p)
         out = subprocess.run([str(ROOT / "scripts/deploy-servers.sh"), "4"], env=env, capture_output=True, text=True)
@@ -443,6 +443,26 @@ class ScriptTests(unittest.TestCase):
         self.assertNotEqual(out.returncode, 0)
         self.assertNotIn("reached", out.stdout)
         self.assertIn("refusing to run", out.stderr)
+
+    def test_every_command_after_the_check_names_the_benchmarks_context(self):
+        # The context was checked once, and every later command used whichever was current: switching kubectl to another
+        # cluster in a second terminal during the render server's rollout (up to 15 minutes) sent the apply there.
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            out, calls = self.deploy_servers(d, "true\\n" * 4)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            check, *rest = calls.splitlines()
+            self.assertEqual(check, "config current-context")
+            self.assertTrue(any("apply -f -" in c for c in rest))
+            for call in rest:
+                self.assertTrue(call.startswith("--context kind-irb "), call)
+            log = Path(d, "helm-calls")
+            env = self.fake_commands(d, kubectl="echo kind-irb\n", helm=f'echo "$*" >> "{log}"\n',
+                                     git='case "$*" in *rev-parse*) . ./deploy/versions.env; echo "$ROUTER_COMMIT" ;; esac\n')
+            out = subprocess.run([str(ROOT / "scripts/install-router.sh"), "prefix-active"], env=env, capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            install = next(c for c in log.read_text().splitlines() if "upgrade --install" in c)
+            self.assertTrue(install.startswith("--kube-context kind-irb "), install)
 
 
 class WorkflowTests(unittest.TestCase):
