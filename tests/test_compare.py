@@ -46,6 +46,27 @@ class CompareTests(unittest.TestCase):
         chat = next(p for p in pairs(runs) if p.metric == "Chat TTFT p95")
         self.assertEqual(chat.repeats, 1)
 
+    def test_a_run_that_answered_nothing_is_lost_not_skipped(self):
+        # With no answered request a run has no TTFT, and its repeat was left out of the count: the router that failed the
+        # whole third run was "better in 2 of 2" and its median held in every run both routers had.
+        from inference_routing_bench.report import markdown
+        down = run("rr", 3, 100, chat=400)
+        down["summary"]["ttft_ms"] = {"p50": None, "p95": None, "p99": None}
+        down["by_kind"]["chat"]["ttft_ms"]["p95"] = None
+        runs = [run("rr", 1, 80, chat=300), run("rr", 2, 80, chat=300), down, *(run("pa", n, 90, chat=350) for n in (1, 2, 3))]
+        by_metric = {p.metric: p for p in pairs(runs)}
+        for metric in ("TTFT p50", "TTFT p95", "TTFT p99", "Chat TTFT p95"):
+            with self.subTest(metric=metric):
+                pair = by_metric[metric]
+                self.assertEqual((pair.a_better, pair.b_better, pair.repeats, pair.winner), (2, 1, 3, None))
+        self.assertEqual(by_metric["RAG TTFT p95"].repeats, 0)         # no such traffic in the trace: nothing to compare
+        both = [down, {**down, "mode": "pa"}]
+        self.assertEqual(next(p for p in pairs(both) if p.metric == "TTFT p50").ties, 1)      # neither answered: a tie
+        for r in runs:                                                 # what the report reads beyond what compare does
+            r["summary"] |= {"ttft_slo_ms": 1000, "e2e_ms": {"p95": 1}, "tpot_ms": {"p50": 1}, "errors": 0,
+                             "throughput": {"output_tokens_per_s": 1}, "client": {"kept_up": True}}
+        self.assertNotIn("| TTFT p50 | rr vs pa |", markdown(runs))
+
     def test_runs_that_replayed_different_traffic_are_refused(self):
         other = run("pa", 1, 90)
         other["trace"]["fingerprint"] = "sha256:" + "1" * 64
