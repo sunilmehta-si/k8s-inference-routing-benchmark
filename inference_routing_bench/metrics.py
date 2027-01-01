@@ -48,7 +48,7 @@ def summarize(results: list[Result], ttft_slo_s: float = 1.0) -> dict:
         "e2e_ms": {"p50": _ms(pct(e2e, 50)), "p95": _ms(pct(e2e, 95))},
         "tpot_ms": {"p50": _ms(pct(tpot, 50)), "p95": _ms(pct(tpot, 95))},
         "throughput": {"requests_per_s": round(len(ok) / span, 2) if span > 0 else None,
-                       "output_tokens_per_s": round(sum(r.output_chunks for r in ok) / span, 1) if span > 0 else None},
+                       "output_tokens_per_s": round(sum(r.completion_tokens or r.output_chunks for r in ok) / span, 1) if span > 0 else None},
         # As it was asked for: rounded to a whole number, 250.4 was recorded (and compared) as 250 and 0.4 as 0.
         "ttft_slo_ms": int(slo_ms) if slo_ms == int(slo_ms) else slo_ms,
         "goodput": round(sum(1 for r in ok if r.ttft_s <= ttft_slo_s) / len(results), 4) if results else 0.0,

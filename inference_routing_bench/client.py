@@ -37,7 +37,7 @@ class Result:
     status: int                     # HTTP status; 0 means no answer at all (connection error or timeout)
     ttft_s: float | None            # send to first content token
     e2e_s: float | None             # send to the end of the stream
-    output_chunks: int              # streamed content chunks, about one token each
+    output_chunks: int              # streamed content chunks; one token each unless the server merges some
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     cached_tokens: int | None = None   # from usage.prompt_tokens_details, when the server reports it
