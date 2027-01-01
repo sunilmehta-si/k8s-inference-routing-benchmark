@@ -265,6 +265,17 @@ class LoadWeightResultsTests(_OneRunDataset, unittest.TestCase):
                 # ...and still piles work onto a few pods, with the tail that comes with it
                 for metric in ("Load balance", "TTFT p99", "Goodput"):
                     self.assertIn((metric, baseline, "prefix-load-2x"), self.found)
+        # "like the other two prefix routers", the README said of both; only their hit rates did, not their medians
+        for router, wins in (("prefix-aware", 5), ("prefix-load-aware", 8)):
+            for baseline in ("round-robin", "load-aware"):
+                self.assertIn(("Prefix-cache hit rate", router, baseline), self.found)
+            self.assertNotIn(("TTFT p50", router, "load-aware"), self.found)
+            pair = next(p for p in pairs(self.runs) if p.metric == "TTFT p50" and {p.a, p.b} == {router, "round-robin"})
+            self.assertEqual(pair.a_better if pair.a == router else pair.b_better, wins)
+        readme = " ".join((ROOT / "README.md").read_text().split())
+        self.assertNotIn("in every run, like the other two prefix routers", readme)
+        self.assertIn("The other two prefix routers' hit rates did too, but not their medians: both lost to load-aware's in two "
+                      "runs of eight, and prefix-only's to round-robin's in three.", readme)
         # and against equal weights it changed nothing that held in every run
         self.assertEqual({f for f in self.found if {f[1], f[2]} == {"prefix-load-aware", "prefix-load-2x"}}, set())
 

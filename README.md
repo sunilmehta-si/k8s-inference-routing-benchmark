@@ -155,7 +155,8 @@ Medians of those eight runs:
 | prefix-load-2x | 91 ms | 1,095 ms | 80.6% | 0.57 | 98.5% |
 
 - **It keeps what prefix scoring buys.** Its hit rate and median TTFT beat round-robin's and load-aware's in every
-  run, like the other two prefix routers.
+  run. The other two prefix routers' hit rates did too, but not their medians: both lost to load-aware's in two runs
+  of eight, and prefix-only's to round-robin's in three.
 - **It piles work up just the same.** Its load balance was no better than either prefix router's, and round-robin
   and load-aware beat its p99, goodput and balance in every run.
 - **Against equal weights, nothing held.** No metric was better for one of the two weightings in all eight runs.
