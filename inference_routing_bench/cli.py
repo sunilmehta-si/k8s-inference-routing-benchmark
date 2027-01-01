@@ -78,7 +78,7 @@ def _parser() -> argparse.ArgumentParser:
 def _write(text: str, output: str | None) -> None:
     if output:
         Path(output).parent.mkdir(parents=True, exist_ok=True)
-        Path(output).write_text(text)
+        Path(output).write_text(text, encoding="utf-8")
     else:
         sys.stdout.write(text)
 
@@ -123,7 +123,7 @@ def _cmd_run(args) -> int:
     # got the hash of nothing, the same for every trace, and one regenerated meanwhile the hash of what was not replayed.
     requests, fingerprint = read(args.trace)
     # Read before the replay: a missing or broken file used to fail after it, losing the whole run's measurements.
-    cluster = json.loads(Path(args.cluster).read_text()) if args.cluster else None
+    cluster = json.loads(Path(args.cluster).read_text(encoding="utf-8")) if args.cluster else None
     if cluster is not None and not isinstance(cluster, dict):
         raise ValueError(f"--cluster {args.cluster}: expected a JSON object describing the cluster")
     # Also before the replay: a result that cannot be written (-o naming a folder, a folder that is a file or may not
@@ -163,7 +163,7 @@ def _cmd_run(args) -> int:
     results.save(run, args.output)
     if args.raw:
         Path(args.raw).parent.mkdir(parents=True, exist_ok=True)       # as -o does: a missing folder lost the raw file
-        Path(args.raw).write_text("".join(json.dumps(r.to_dict()) + "\n" for r in measured))
+        Path(args.raw).write_text("".join(json.dumps(r.to_dict()) + "\n" for r in measured), encoding="utf-8")
     s = run["summary"]
     hit = (pods or {}).get("prefix_cache_hit_rate")
     print(f"irb: {s['ok']:,}/{s['requests']:,} ok, TTFT p50 {s['ttft_ms']['p50']} ms p95 {s['ttft_ms']['p95']} ms, "

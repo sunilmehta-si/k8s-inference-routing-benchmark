@@ -46,12 +46,12 @@ def build(mode: str, trace_name: str, trace_fingerprint: str, results: list[Resu
 
 def save(run: dict, path: str | Path) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(json.dumps(run, indent=2, sort_keys=True) + "\n")
+    Path(path).write_text(json.dumps(run, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def load(path: str | Path) -> dict:
     try:
-        run = json.loads(Path(path).read_text())
+        run = json.loads(Path(path).read_text(encoding="utf-8"))
     except ValueError as exc:
         raise ResultsError(f"{path}: not JSON: {exc}") from exc
     # Any JSON parses: a list or null has no .get, and a section that is not an object fails wherever it is first read.

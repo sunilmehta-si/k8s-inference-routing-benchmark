@@ -369,6 +369,33 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(len(raw.read_text().splitlines()), load(self.d / "x.json")["trace"]["requests"])
 
+    def test_files_are_utf8_whatever_the_locale(self):
+        # Under a Latin-1 locale the report's "–" between a range's ends could not be written: irb report emptied the file
+        # it was to replace and exited 2, and irb dataset left the results without their README. A spec was read as
+        # Latin-1 too, so the same spec and seed gave another trace there.
+        import os
+        import subprocess
+        import sys
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT), *filter(None, sys.path)])}
+        # Python's own check for it, so the test needs no such locale installed: a file opened in the locale's encoding fails.
+        strict = ["-X", "warn_default_encoding", "-W", "error::EncodingWarning"]
+
+        def irb(*argv):
+            return subprocess.run([sys.executable, *strict, "-m", "inference_routing_bench", *map(str, argv)], env=env, capture_output=True, text=True)
+        runs = sorted((ROOT / "results/precise-p2").glob("*.json"))
+        out = irb("report", *runs, "-o", self.d / "r.md")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("–", (self.d / "r.md").read_text(encoding="utf-8"))
+        out = irb("dataset", "p2", "--from", ROOT / "results/precise-p2", "--modes", "prefix-active-p2,precise-active-p2",
+                  "--title", "t", "--results-dir", self.d)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("–", (self.d / "p2/README.md").read_text(encoding="utf-8"))
+        spec = self.d / "tiny.yaml"
+        spec.write_text(spec.read_text().replace("- name: t", "- name: süd"), encoding="utf-8")
+        out = irb("trace", "generate", spec, "-o", self.d / "s.jsonl")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(json.loads((self.d / "s.jsonl").read_text().splitlines()[0])["tenant"], "süd")
+
     def test_committed_workloads_generate_through_the_cli(self):
         code, out, _ = quiet(["trace", "generate", str(ROOT / "workloads/smoke.yaml")])
         self.assertEqual(code, 0)

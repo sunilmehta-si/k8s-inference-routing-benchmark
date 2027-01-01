@@ -82,7 +82,7 @@ def _keys(data: dict, allowed: set[str], where: str) -> None:
 
 def load_spec(path: str | Path) -> dict:
     try:
-        spec = yaml.safe_load(Path(path).read_text())
+        spec = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:                  # not a ValueError, so the command line showed a traceback
         mark, problem = getattr(exc, "problem_mark", None), getattr(exc, "problem", None)
         where = f"line {mark.line + 1}, column {mark.column + 1}: " if mark else ""

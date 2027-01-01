@@ -123,7 +123,7 @@ def _parse(text: str, path: str | Path) -> list[Request]:
 
 
 def dump(requests: list[Request], path: str | Path) -> None:
-    Path(path).write_text("".join(r.to_json() + "\n" for r in requests))
+    Path(path).write_text("".join(r.to_json() + "\n" for r in requests), encoding="utf-8")
 
 
 def fingerprint(path: str | Path) -> str:
