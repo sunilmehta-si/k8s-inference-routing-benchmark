@@ -103,6 +103,29 @@ class CliTests(unittest.TestCase):
                     self.assertEqual(code, 2, err)
                     self.assertIn(message, err)
 
+    def test_a_result_without_the_fields_the_reports_read_is_refused_by_name(self):
+        # Only the three sections were checked. A result cut down to what someone needed (jq 'del(.summary.tpot_ms)'), or
+        # with "cluster": null, was a KeyError or AttributeError traceback that did not say which of the files it was.
+        path = self.d / "a.json"
+        quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "a", "--speedup", "8", "-o", str(path)])
+        good = json.loads(path.read_text())
+        other = self.d / "b.json"
+        summary, rag = good["summary"], good["by_kind"]["rag"]
+        for change, message in (({"trace": {"name": "t"}}, "b.json: missing 'trace.fingerprint'"),
+                                ({"summary": {k: v for k, v in summary.items() if k != "tpot_ms"}}, "b.json: missing 'summary.tpot_ms.p50'"),
+                                ({"summary": {**summary, "ttft_ms": 5}}, "b.json: missing 'summary.ttft_ms.p50'"),
+                                ({"by_kind": {"rag": {**rag, "ttft_ms": {}}}}, "b.json: missing 'by_kind.rag.ttft_ms.p95'"),
+                                ({"pods": [1]}, "b.json: 'pods' is not an object"),
+                                ({"cluster": "kind"}, "b.json: 'cluster' is not an object")):
+            other.write_text(json.dumps({**good, "mode": "b", **change}))
+            for command in (["report"], ["compare"], ["chart", "--title", "t", "-o", str(self.d / "c.svg")]):
+                with self.subTest(change=message, command=command[0]):
+                    code, _, err = quiet([command[0], str(path), str(other), *command[1:]])
+                    self.assertEqual(code, 2, err)
+                    self.assertIn(message, err)
+        other.write_text(json.dumps({**good, "mode": "b", "cluster": None, "pods": None, "replay": None}))    # not recorded
+        self.assertEqual(quiet(["report", str(path), str(other)])[0], 0)
+
     def test_repeats_of_a_router_are_reported_as_median_and_range(self):
         paths = []
         for n, (p50, p95) in enumerate([(100.0, 700.0), (140.0, 900.0), (120.0, 650.0)], start=1):
