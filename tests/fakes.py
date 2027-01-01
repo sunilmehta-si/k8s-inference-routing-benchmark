@@ -15,6 +15,7 @@ class FakeLLM(BaseHTTPRequestHandler):
     status = 200              # answer with this status instead of streaming
     fail_after = None         # stream this many tokens, then an error event the way vLLM sends one
     cut_after = None          # stream this many tokens, then close the connection: no usage, no [DONE]
+    keepalive_s = 0           # send only keep-alive comments for this long before the first token, as gateways do
     first_chunk = None        # send this raw data line before the tokens
     usage = None              # send this as the usage of every answer instead of the real counts
     metrics_cut = False       # /metrics promises more bytes than it sends, like a pod that dies mid-answer
@@ -40,6 +41,10 @@ class FakeLLM(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         time.sleep(FakeLLM.cached_prefill_s if hit else FakeLLM.prefill_s)
+        until = time.monotonic() + FakeLLM.keepalive_s
+        while time.monotonic() < until:
+            self.wfile.write(b": keep-alive\n\n")
+            time.sleep(0.05)
         tokens = body["max_tokens"]
         if FakeLLM.first_chunk is not None:
             self.wfile.write(b"data: " + FakeLLM.first_chunk + b"\n\n")
@@ -87,7 +92,7 @@ class RoomyServer(ThreadingHTTPServer):
 
 def start() -> tuple[ThreadingHTTPServer, str]:
     FakeLLM.seen, FakeLLM.bodies, FakeLLM.status, FakeLLM.fail_after, FakeLLM.first_chunk = set(), [], 200, None, None
-    FakeLLM.metrics_cut, FakeLLM.cut_after, FakeLLM.usage = False, None, None
+    FakeLLM.metrics_cut, FakeLLM.cut_after, FakeLLM.usage, FakeLLM.keepalive_s = False, None, None, 0
     server = RoomyServer(("127.0.0.1", 0), FakeLLM)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, f"http://127.0.0.1:{server.server_port}"

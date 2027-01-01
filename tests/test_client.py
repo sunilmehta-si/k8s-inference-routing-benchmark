@@ -147,3 +147,17 @@ class ClientTests(unittest.TestCase):
             self.assertIn("SSL", r.error)
             self.assertLess(r.e2e_s, 0.3)
             self.assertLess(r.lateness_s, 0.3)                       # loaded before the trace's clock starts, too
+
+    def test_a_stream_of_keep_alives_and_no_data_times_out(self):
+        # The timeout was the socket's, which any byte resets: behind a gateway that sends ": keep-alive" comments while
+        # it waits for a stuck server, a request never gave up, and the run waited for it without end.
+        FakeLLM.keepalive_s = 2.0
+        t0 = time.monotonic()
+        r = client.run(self.url, "m", [req("a", 0.0)], timeout=0.5, lead_s=0.05)[0]
+        self.assertLess(time.monotonic() - t0, 1.5)
+        self.assertEqual((r.status, r.ok, r.ttft_s), (0, False, None))
+        self.assertIn("TimeoutError: no data in the stream for 0.5 s", r.error)
+        FakeLLM.keepalive_s = 0.3                                # keep-alives for less than the timeout are only a slow start
+        r = client.run(self.url, "m", [req("b", 0.0)], timeout=1.0, lead_s=0.05)[0]
+        self.assertTrue(r.ok, r.error)
+        self.assertGreater(r.ttft_s, 0.3)

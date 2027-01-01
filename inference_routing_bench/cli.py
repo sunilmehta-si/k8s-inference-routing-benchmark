@@ -36,7 +36,7 @@ def _parser() -> argparse.ArgumentParser:
     rn.add_argument("--repeat", type=int, default=1, help="Which repeat of this router this run is (default: 1).")
     rn.add_argument("--speedup", type=float, default=1.0, help="Replay this many times faster than the trace (default: 1).")
     rn.add_argument("--ttft-slo-ms", type=float, default=1000.0, help="TTFT objective for goodput (default: 1000).")
-    rn.add_argument("--timeout", type=float, default=120.0, help="Seconds to wait on a stream before giving up.")
+    rn.add_argument("--timeout", type=float, default=120.0, help="Seconds without data on a stream before giving up (default: 120).")
     rn.add_argument("--workers", type=int, default=512, help="Most requests in flight at once (default: 512).")
     rn.add_argument("--scrape", action="append", default=[], metavar="NAME=URL",
                     help="A model server's /metrics to read before and after the run (repeat per pod).")
