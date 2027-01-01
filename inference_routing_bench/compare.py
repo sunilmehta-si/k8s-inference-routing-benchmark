@@ -7,21 +7,30 @@ a single run can't tell a router's effect from the machine it happened to run on
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from itertools import combinations
 
 from .results import by_mode, comparable
 
 
+def _ttft(section: dict, p: str) -> float:
+    """A run that answered nothing has no TTFT: longer than any, so it loses to one that answered and ties with another
+    that did not. Skipped, a router that failed a whole run could still be better in "every" run."""
+    value = section["ttft_ms"][p]
+    return math.inf if value is None else value
+
+
 def _kind_p95(kind: str):
-    return lambda r: (r["by_kind"].get(kind) or {}).get("ttft_ms", {}).get("p95")
+    """None when the trace has no such traffic."""
+    return lambda r: _ttft(r["by_kind"][kind], "p95") if r["by_kind"].get(kind) else None
 
 
 # (label, getter, unit, lower is better): the headline numbers a README might make a claim about.
 METRICS = [
-    ("TTFT p50", lambda r: r["summary"]["ttft_ms"]["p50"], "ms", True),
-    ("TTFT p95", lambda r: r["summary"]["ttft_ms"]["p95"], "ms", True),
-    ("TTFT p99", lambda r: r["summary"]["ttft_ms"]["p99"], "ms", True),
+    ("TTFT p50", lambda r: _ttft(r["summary"], "p50"), "ms", True),
+    ("TTFT p95", lambda r: _ttft(r["summary"], "p95"), "ms", True),
+    ("TTFT p99", lambda r: _ttft(r["summary"], "p99"), "ms", True),
     ("Goodput", lambda r: r["summary"]["goodput"], "%", False),
     ("Prefix-cache hit rate", lambda r: (r.get("pods") or {}).get("prefix_cache_hit_rate"), "%", False),
     ("Load balance", lambda r: (r.get("pods") or {}).get("balance"), "", False),

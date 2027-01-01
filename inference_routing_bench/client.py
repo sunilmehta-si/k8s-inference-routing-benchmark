@@ -37,7 +37,7 @@ class Result:
     status: int                     # HTTP status; 0 means no answer at all (connection error or timeout)
     ttft_s: float | None            # send to first content token
     e2e_s: float | None             # send to the end of the stream
-    output_chunks: int              # streamed content chunks, about one token each
+    output_chunks: int              # streamed content chunks; one token each unless the server merges some
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     cached_tokens: int | None = None   # from usage.prompt_tokens_details, when the server reports it
@@ -60,10 +60,13 @@ class _Endpoint:
         self.host, self.port = parts.hostname, parts.port or (443 if self.https else 80)
         self.base = parts.path.rstrip("/")
         self.timeout = timeout
+        # Once for the run, before the trace's clock starts: loading the CA certificates takes milliseconds (tens of them
+        # when a burst does it at once), and per request it counted as the router's time to first token.
+        self.context = ssl.create_default_context() if self.https else None
 
     def connect(self) -> http.client.HTTPConnection:
         if self.https:
-            return http.client.HTTPSConnection(self.host, self.port, timeout=self.timeout, context=ssl.create_default_context())
+            return http.client.HTTPSConnection(self.host, self.port, timeout=self.timeout, context=self.context)
         return http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
 
 
@@ -89,11 +92,16 @@ def _send(endpoint: _Endpoint, req: Request, model: str, start: float, scheduled
             result.error = resp.read(300).decode(errors="replace").strip() or resp.reason
             result.e2e_s = round(time.monotonic() - sent, 4)
             return result
-        done = False
+        done, heard = False, time.monotonic()
         for raw in resp:
             line = raw.strip()
             if not line.startswith(b"data:"):
+                # Any byte resets the socket's timeout, so a gateway's keep-alive comments kept a request to a stuck
+                # server, and the run with it, waiting for ever.
+                if time.monotonic() - heard > endpoint.timeout:
+                    raise TimeoutError(f"no data in the stream for {endpoint.timeout:g} s, only keep-alives")
                 continue
+            heard = time.monotonic()
             data = line[5:].strip()
             if data == b"[DONE]":
                 done = True

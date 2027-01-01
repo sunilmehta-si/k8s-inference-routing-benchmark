@@ -155,7 +155,8 @@ Medians of those eight runs:
 | prefix-load-2x | 91 ms | 1,095 ms | 80.6% | 0.57 | 98.5% |
 
 - **It keeps what prefix scoring buys.** Its hit rate and median TTFT beat round-robin's and load-aware's in every
-  run, like the other two prefix routers.
+  run. The other two prefix routers' hit rates did too, but not their medians: both lost to load-aware's in two runs
+  of eight, and prefix-only's to round-robin's in three.
 - **It piles work up just the same.** Its load balance was no better than either prefix router's, and round-robin
   and load-aware beat its p99, goodput and balance in every run.
 - **Against equal weights, nothing held.** No metric was better for one of the two weightings in all eight runs.
@@ -268,7 +269,7 @@ scale, eight times each
   seven runs of eight (0.83 against 0.72), and than prefix-only in every run.
 - **Both beat prefix-only and round-robin where it matters.** Each had a lower median and more cache hits than both
   in every run.
-- **One run of `prefix-active-p2` had a p99 of 3.3 s** against 650 to 720 ms in the other seven, and its goodput
+- **One run of `prefix-active-p2` had a p99 of 3.3 s** against 650 to 667 ms in the other seven, and its goodput
   fell to 96.7%. Nothing in the pods' counters singles that run out; it is in the dataset, and the range in the full
   results shows it. Eight runs is enough to see a tail like that once and not enough to say how often it comes.
 
@@ -328,7 +329,7 @@ Medians:
   round-robin's median and 22 to 32% off its p99. The gain is the load scoring, not the cache: with
   one-off prompts of 400 to 1,500 words, which pod is a little less busy decides the wait.
 - **The queue-based load scorer beat round-robin only in the tail** (p95 and p99 in every run, the median in five
-  of eight), and the three rescaled routers beat it everywhere.
+  of eight), and the three rescaled routers beat it on median and p95 in every run.
 - **Prefix scoring alone costs spread, not time.** Prefix-only routing was less evenly loaded than round-robin and
   load-aware in every run (0.85) but no slower than either in any way that held: with nothing to find, the prefix
   scorer's ties fall to the picker's rotation, which is round-robin.
@@ -558,7 +559,7 @@ why, and checks that the kind node image is one the pinned kind release built. C
 | The prefix and in-flight weights around `prefix-active` | Done: prefix 2 gives the most hits and the best tail, eight runs |
 | `prefix-active-p2` and `router-default` in the same run | Done: not reliably different on latency or hits; p2 spreads the work better in seven of eight |
 | The same trace on eight pods | Done: the pile-up grows with the pool; `prefix-active` stays even, eight runs |
-| A control trace where almost nothing repeats (`one-off-heavy`) | Done: the rescaled routers still beat round-robin and load-aware on every latency, eight runs |
+| A control trace where almost nothing repeats (`one-off-heavy`) | Done: the rescaled routers still beat round-robin and load-aware on median and p95 in every run, eight runs |
 | Precise prefix-cache scoring (the endpoint picker reading the pods' KV-cache events) | Done: two to three more points of cache hits and a better tail in every pair, for a tokenizer round trip at the median; eight runs |
 | Speculative indexing on the precise index | Done: a small gain in seven of eight runs; the remaining median cost is the tokenizer round trip |
 | The real cache picture on the best approximate router (`prefix-active-p2`) | Done: no hits gain at prefix weight 2, a better tail in every run, the median cost again; eight runs |

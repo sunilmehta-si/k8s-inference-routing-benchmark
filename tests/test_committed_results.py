@@ -33,6 +33,7 @@ class CommittedResultsTests(unittest.TestCase):
 
     def test_every_router_replayed_the_pinned_trace_against_the_same_servers(self):
         comparable(self.runs)
+        self.assertEqual(len({r["tool_version"] for r in self.runs}), 1)
         self.assertEqual({r["trace"]["fingerprint"] for r in self.runs}, {FINGERPRINTS["chat-rag-mix"]})
         for r in self.runs:
             with self.subTest(mode=r["mode"]):
@@ -202,6 +203,26 @@ class DocumentClaimTests(unittest.TestCase):
         self.assertIn("**Two traces, two pool sizes.**", text)
         self.assertIn("The committed datasets all ran simulator v1.0.0", text)
 
+    def test_what_the_methodology_says_of_datasets_from_more_than_one_ci_run(self):
+        # It named the precise dataset alone and put its two dispatches "a few hours apart"; the last result of the first
+        # is five minutes older than the first of the second. chat-rag-mix came from four runs, as the README's table says.
+        from datetime import datetime
+        several = {}
+        for d in sorted(p for p in (ROOT / "results").iterdir() if p.is_dir()):
+            finished = {}
+            for r in (load(p) for p in d.glob("*.json")):
+                finished.setdefault(r["run_url"], []).append((datetime.fromisoformat(r["finished_at"].replace("Z", "+00:00")), r["repeat"]))
+            if len(finished) > 1:
+                several[d.name] = sorted(finished.values())
+        self.assertEqual({name: [sorted({n for _, n in run}) for run in runs] for name, runs in several.items()},
+                         {"chat-rag-mix": [[1], [2], [3, 4, 5], [6, 7, 8]], "precise": [[1, 2, 3], [4, 5, 6, 7, 8]]})
+        first, second = several["precise"]
+        self.assertEqual(round((min(second)[0] - max(first)[0]).total_seconds() / 60), 5)
+        text = self.text("docs/methodology.md")
+        self.assertNotIn("a few hours apart", text)
+        self.assertIn("The chat-rag-mix dataset came from four runs within an hour (repeats 1, 2, 3 to 5 and 6 to 8)", text)
+        self.assertIn("the precise dataset from two dispatches of the same commit minutes apart (repeats 1 to 3, then 4 to 8)", text)
+
     def test_the_weight_two_pile_up_on_eight_pods_in_each_dataset(self):
         # "balance 0.52, as in the eight-pod dataset": that one has 0.60, as the README says.
         self.assertAlmostEqual(self.median("precise-eight-pods", "prefix-active-p2", "balance"), 0.52, delta=0.0051)
@@ -225,6 +246,7 @@ class _OneRunDataset:
 
     def test_one_clean_ci_run_with_eight_repeats_of_every_router(self):
         comparable(self.runs)
+        self.assertEqual(len({r["tool_version"] for r in self.runs}), 1)
         self.assertEqual({r["trace"]["fingerprint"] for r in self.runs}, {FINGERPRINTS[self.TRACE]})
         self.assertEqual(len({r["run_url"] for r in self.runs}), self.CI_RUNS)
         groups = dict(by_mode(self.runs))
@@ -265,6 +287,17 @@ class LoadWeightResultsTests(_OneRunDataset, unittest.TestCase):
                 # ...and still piles work onto a few pods, with the tail that comes with it
                 for metric in ("Load balance", "TTFT p99", "Goodput"):
                     self.assertIn((metric, baseline, "prefix-load-2x"), self.found)
+        # "like the other two prefix routers", the README said of both; only their hit rates did, not their medians
+        for router, wins in (("prefix-aware", 5), ("prefix-load-aware", 8)):
+            for baseline in ("round-robin", "load-aware"):
+                self.assertIn(("Prefix-cache hit rate", router, baseline), self.found)
+            self.assertNotIn(("TTFT p50", router, "load-aware"), self.found)
+            pair = next(p for p in pairs(self.runs) if p.metric == "TTFT p50" and {p.a, p.b} == {router, "round-robin"})
+            self.assertEqual(pair.a_better if pair.a == router else pair.b_better, wins)
+        readme = " ".join((ROOT / "README.md").read_text().split())
+        self.assertNotIn("in every run, like the other two prefix routers", readme)
+        self.assertIn("The other two prefix routers' hit rates did too, but not their medians: both lost to load-aware's in two "
+                      "runs of eight, and prefix-only's to round-robin's in three.", readme)
         # and against equal weights it changed nothing that held in every run
         self.assertEqual({f for f in self.found if {f[1], f[2]} == {"prefix-load-aware", "prefix-load-2x"}}, set())
 
@@ -358,7 +391,8 @@ class HeadToHeadResultsTests(_OneRunDataset, unittest.TestCase):
         self.assertIn(("Load balance", "prefix-active-p2", "prefix-aware"), self.found)
         p99 = sorted(r["summary"]["ttft_ms"]["p99"] for r in self.runs if r["mode"] == "prefix-active-p2")
         self.assertGreater(p99[-1], 3000)
-        self.assertLess(p99[-2], 750)
+        readme = " ".join((ROOT / "README.md").read_text().split())       # it gave the other seven 650 to 720 ms
+        self.assertIn(f"had a p99 of {p99[-1] / 1000:.1f} s** against {p99[0]:.0f} to {p99[-2]:.0f} ms in the other seven", readme)
 
 
 class EightPodResultsTests(_OneRunDataset, unittest.TestCase):
@@ -395,7 +429,7 @@ class PreciseResultsTests(_OneRunDataset, unittest.TestCase):
     DIR, REPORT_TITLE = "precise", "precise (chat-rag-mix)"
     MODES_HERE = ("prefix-aware", "precise-aware", "prefix-active", "precise-active", "prefix-queue", "precise-queue")
     TITLE = "Real cache contents instead of the picker's estimate: 4 simulated vLLM pods, 1,672 requests"
-    CI_RUNS = 2      # repeats 1-3 and 4-8 were two dispatches of the same commit, hours apart
+    CI_RUNS = 2      # repeats 1-3 and 4-8 were two dispatches of the same commit, minutes apart
 
     def test_what_the_readme_says_about_the_precise_index(self):
         pairs_here = (("precise-aware", "prefix-aware"), ("precise-active", "prefix-active"), ("precise-queue", "prefix-queue"))
@@ -653,6 +687,10 @@ class OneOffHeavyResultsTests(_OneRunDataset, unittest.TestCase):
                     self.assertIn(("TTFT p99", winner, base), self.found)
         p99 = {p.a: p.a_better, p.b: p.b_better} if (p := next(p for p in pairs(self.runs) if p.metric == "TTFT p99" and {p.a, p.b} == {"router-default", "load-aware"})) else {}
         self.assertEqual(p99["router-default"], 7)                                   # "seven of eight"
+        readme = " ".join((ROOT / "README.md").read_text().split())                  # so neither "everywhere" nor "on every latency"
+        self.assertNotIn("the three rescaled routers beat it everywhere", readme)
+        self.assertNotIn("still beat round-robin and load-aware on every latency", readme)
+        self.assertIn("| Done: the rescaled routers still beat round-robin and load-aware on median and p95 in every run, eight runs |", readme)
         for metric in ("TTFT p95", "TTFT p99"):
             self.assertIn((metric, "load-aware", "round-robin"), self.found)
         wins = {p.metric: {p.a: p.a_better, p.b: p.b_better} for p in pairs(self.runs) if {p.a, p.b} == {"round-robin", "load-aware"}}

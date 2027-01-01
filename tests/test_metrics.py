@@ -40,6 +40,16 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(set(metrics.by_kind(rs + [result("c", kind="chat")])), {"chat", "rag"})
         self.assertEqual(metrics.summarize([])["requests"], 0)
 
+    def test_output_tokens_are_the_servers_count_not_the_number_of_chunks(self):
+        # A chunk can carry several tokens (vLLM merges what a busy stream has not read yet), and the result said
+        # "output_tokens_per_s" of the chunks though the server had returned the tokens: 10 a second here, not 40.
+        rs = [result(f"r{i}", e2e=2.0, chunks=10) for i in range(2)]
+        for r in rs:
+            r.completion_tokens = 40
+        self.assertEqual(metrics.summarize(rs)["throughput"]["output_tokens_per_s"], 40.0)
+        rs[1].completion_tokens = None                                  # a server that reports no usage: the chunks stand in
+        self.assertEqual(metrics.summarize(rs)["throughput"]["output_tokens_per_s"], 25.0)
+
 
 class PromTextTests(unittest.TestCase):
     TEXT = """# HELP vllm:prefix_cache_hits_total Prefix cache hits

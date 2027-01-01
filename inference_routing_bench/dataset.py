@@ -54,6 +54,6 @@ def assemble(source: Path, dest: Path, modes: list[str], title: str, report_titl
     dest.mkdir(parents=True, exist_ok=True)
     for run in runs:
         save(run, dest / f"{run['mode']}-r{run['repeat']}.json")
-    (dest / "README.md").write_text(markdown(runs, report_title or f"{dest.name} ({runs[0]['trace']['name']})"))
-    (dest / "chart.svg").write_text(svg(runs, title))
+    (dest / "README.md").write_text(markdown(runs, report_title or f"{dest.name} ({runs[0]['trace']['name']})"), encoding="utf-8")
+    (dest / "chart.svg").write_text(svg(runs, title), encoding="utf-8")
     return runs

@@ -103,6 +103,29 @@ class CliTests(unittest.TestCase):
                     self.assertEqual(code, 2, err)
                     self.assertIn(message, err)
 
+    def test_a_result_without_the_fields_the_reports_read_is_refused_by_name(self):
+        # Only the three sections were checked. A result cut down to what someone needed (jq 'del(.summary.tpot_ms)'), or
+        # with "cluster": null, was a KeyError or AttributeError traceback that did not say which of the files it was.
+        path = self.d / "a.json"
+        quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "a", "--speedup", "8", "-o", str(path)])
+        good = json.loads(path.read_text())
+        other = self.d / "b.json"
+        summary, rag = good["summary"], good["by_kind"]["rag"]
+        for change, message in (({"trace": {"name": "t"}}, "b.json: missing 'trace.fingerprint'"),
+                                ({"summary": {k: v for k, v in summary.items() if k != "tpot_ms"}}, "b.json: missing 'summary.tpot_ms.p50'"),
+                                ({"summary": {**summary, "ttft_ms": 5}}, "b.json: missing 'summary.ttft_ms.p50'"),
+                                ({"by_kind": {"rag": {**rag, "ttft_ms": {}}}}, "b.json: missing 'by_kind.rag.ttft_ms.p95'"),
+                                ({"pods": [1]}, "b.json: 'pods' is not an object"),
+                                ({"cluster": "kind"}, "b.json: 'cluster' is not an object")):
+            other.write_text(json.dumps({**good, "mode": "b", **change}))
+            for command in (["report"], ["compare"], ["chart", "--title", "t", "-o", str(self.d / "c.svg")]):
+                with self.subTest(change=message, command=command[0]):
+                    code, _, err = quiet([command[0], str(path), str(other), *command[1:]])
+                    self.assertEqual(code, 2, err)
+                    self.assertIn(message, err)
+        other.write_text(json.dumps({**good, "mode": "b", "cluster": None, "pods": None, "replay": None}))    # not recorded
+        self.assertEqual(quiet(["report", str(path), str(other)])[0], 0)
+
     def test_repeats_of_a_router_are_reported_as_median_and_range(self):
         paths = []
         for n, (p50, p95) in enumerate([(100.0, 700.0), (140.0, 900.0), (120.0, 650.0)], start=1):
@@ -345,6 +368,33 @@ class CliTests(unittest.TestCase):
                               "--speedup", "8", "--raw", str(raw), "-o", str(self.d / "x.json")])
         self.assertEqual(code, 0, err)
         self.assertEqual(len(raw.read_text().splitlines()), load(self.d / "x.json")["trace"]["requests"])
+
+    def test_files_are_utf8_whatever_the_locale(self):
+        # Under a Latin-1 locale the report's "–" between a range's ends could not be written: irb report emptied the file
+        # it was to replace and exited 2, and irb dataset left the results without their README. A spec was read as
+        # Latin-1 too, so the same spec and seed gave another trace there.
+        import os
+        import subprocess
+        import sys
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT), *filter(None, sys.path)])}
+        # Python's own check for it, so the test needs no such locale installed: a file opened in the locale's encoding fails.
+        strict = ["-X", "warn_default_encoding", "-W", "error::EncodingWarning"]
+
+        def irb(*argv):
+            return subprocess.run([sys.executable, *strict, "-m", "inference_routing_bench", *map(str, argv)], env=env, capture_output=True, text=True)
+        runs = sorted((ROOT / "results/precise-p2").glob("*.json"))
+        out = irb("report", *runs, "-o", self.d / "r.md")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("–", (self.d / "r.md").read_text(encoding="utf-8"))
+        out = irb("dataset", "p2", "--from", ROOT / "results/precise-p2", "--modes", "prefix-active-p2,precise-active-p2",
+                  "--title", "t", "--results-dir", self.d)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("–", (self.d / "p2/README.md").read_text(encoding="utf-8"))
+        spec = self.d / "tiny.yaml"
+        spec.write_text(spec.read_text().replace("- name: t", "- name: süd"), encoding="utf-8")
+        out = irb("trace", "generate", spec, "-o", self.d / "s.jsonl")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(json.loads((self.d / "s.jsonl").read_text().splitlines()[0])["tenant"], "süd")
 
     def test_committed_workloads_generate_through_the_cli(self):
         code, out, _ = quiet(["trace", "generate", str(ROOT / "workloads/smoke.yaml")])

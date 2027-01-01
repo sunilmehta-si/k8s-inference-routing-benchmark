@@ -284,6 +284,17 @@ class NodeImageTests(unittest.TestCase):
         pins["KIND_NODE_IMAGE"] = "kindest/node:v1.37.0@sha256:" + "c" * 64      # same tag, another release's build
         self.assertFalse(versions.node_image_listed(pins, body))
 
+    def test_a_missing_node_image_pin_is_an_error_like_any_other_missing_pin(self):
+        # Only the compared pins were looked for. Without KIND_NODE_IMAGE every release was fetched and compared, and then
+        # the node image check ended the command in a KeyError traceback with no table written.
+        pins = {k: v for k, v in read_pins().items() if k != "KIND_NODE_IMAGE"}
+        with mock.patch.object(versions, "read_pins", return_value=pins), \
+                mock.patch.object(versions, "github_latest", return_value=Release("v0.33.0", date(2026, 1, 1))), \
+                mock.patch.object(versions, "github_stable", return_value=[]), \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(main(["versions"]), 2)
+        self.assertIn("deploy/versions.env has no KIND_NODE_IMAGE", err.getvalue())
+
     def test_a_pin_without_its_digest_fails_though_the_notes_contain_it(self):
         # "kindest/node:v1.37.0" is a substring of the listed reference, so a plain `in` passed it; the pin named a tag,
         # which the next kind release can rebuild, not the build the notes list.

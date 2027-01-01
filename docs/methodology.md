@@ -147,9 +147,10 @@ router had "the most cache hits of any router", by about half a point, from diff
 the two were not reliably different ([head-to-head](../results/head-to-head/README.md)). A superlative across
 datasets is a lead to test in one run, not a result.
 
-A dataset's eight repeats normally come from one dispatch. The precise dataset came from two dispatches of the same
-commit a few hours apart (repeats 1 to 3, then 4 to 8); its test records that, and every other check (same trace,
-same servers, same tool version, no errors, the client kept up) applies across both.
+A dataset's eight repeats normally come from one dispatch. The chat-rag-mix dataset came from four runs within an hour
+(repeats 1, 2, 3 to 5 and 6 to 8), and the precise dataset from two dispatches of the same commit minutes apart
+(repeats 1 to 3, then 4 to 8). Their tests record that, and every other check (same trace, same servers, same tool
+version, no errors, the client kept up) applies across all of a dataset's runs.
 
 ## Limits
 

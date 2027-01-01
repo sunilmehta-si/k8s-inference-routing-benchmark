@@ -97,7 +97,7 @@ class Row:
 
 def read_pins(path: Path = VERSIONS) -> dict[str, str]:
     pins = {}
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
             key, value = line.split("=", 1)
@@ -215,7 +215,9 @@ def node_image_listed(pins: dict[str, str], fetch_body: Callable[[str, str], str
     and fail in ways that look like the router under test. The notes list every image as
     `kindest/node:<k8s>@sha256:<digest>`, so the check is that exact string. A pin without its digest is a substring
     of the listed reference and used to pass; it names no particular build, so it fails."""
-    image = pins["KIND_NODE_IMAGE"]
+    image = pins.get("KIND_NODE_IMAGE")
+    if not image:
+        raise VersionsError("deploy/versions.env has no KIND_NODE_IMAGE")
     if not re.fullmatch(r"[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}", image):
         return False
     fetch_body = fetch_body or github_release_body
