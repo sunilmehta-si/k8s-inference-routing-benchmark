@@ -369,7 +369,8 @@ class HeadToHeadResultsTests(_OneRunDataset, unittest.TestCase):
         self.assertIn(("Load balance", "prefix-active-p2", "prefix-aware"), self.found)
         p99 = sorted(r["summary"]["ttft_ms"]["p99"] for r in self.runs if r["mode"] == "prefix-active-p2")
         self.assertGreater(p99[-1], 3000)
-        self.assertLess(p99[-2], 750)
+        readme = " ".join((ROOT / "README.md").read_text().split())       # it gave the other seven 650 to 720 ms
+        self.assertIn(f"had a p99 of {p99[-1] / 1000:.1f} s** against {p99[0]:.0f} to {p99[-2]:.0f} ms in the other seven", readme)
 
 
 class EightPodResultsTests(_OneRunDataset, unittest.TestCase):

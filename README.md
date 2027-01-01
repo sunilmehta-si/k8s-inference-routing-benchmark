@@ -269,7 +269,7 @@ scale, eight times each
   seven runs of eight (0.83 against 0.72), and than prefix-only in every run.
 - **Both beat prefix-only and round-robin where it matters.** Each had a lower median and more cache hits than both
   in every run.
-- **One run of `prefix-active-p2` had a p99 of 3.3 s** against 650 to 720 ms in the other seven, and its goodput
+- **One run of `prefix-active-p2` had a p99 of 3.3 s** against 650 to 667 ms in the other seven, and its goodput
   fell to 96.7%. Nothing in the pods' counters singles that run out; it is in the dataset, and the range in the full
   results shows it. Eight runs is enough to see a tail like that once and not enough to say how often it comes.
 
