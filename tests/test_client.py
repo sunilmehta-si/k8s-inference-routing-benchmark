@@ -127,3 +127,23 @@ class ClientTests(unittest.TestCase):
         self.assertTrue(measured[0].ok, measured[0].error)
         self.assertEqual((measured[0].prompt_tokens, measured[0].cached_tokens), (12, None))
         self.assertNotIn("server_cached_prompt_share", metrics.summarize(measured))
+
+    def test_an_https_endpoint_loads_the_trust_store_once_and_not_on_the_clock(self):
+        # Every request loaded the CA certificates after its clock had started: a few ms alone, over 20 ms in a burst,
+        # all of it in the router's time to first token and end-to-end latency.
+        import ssl
+        from unittest import mock
+        load = ssl.create_default_context
+
+        def slow(*args, **kwargs):
+            time.sleep(0.4)
+            return load(*args, **kwargs)
+
+        with mock.patch.object(ssl, "create_default_context", side_effect=slow) as made:
+            # the fake speaks plain HTTP, so each handshake fails at once; what is timed is what came before it
+            results = client.run(self.url.replace("http://", "https://"), "m", [req(f"r{i}", 0.0) for i in range(3)], lead_s=0.05)
+        self.assertEqual(made.call_count, 1)
+        for r in results:
+            self.assertIn("SSL", r.error)
+            self.assertLess(r.e2e_s, 0.3)
+            self.assertLess(r.lateness_s, 0.3)                       # loaded before the trace's clock starts, too

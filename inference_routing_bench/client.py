@@ -60,10 +60,13 @@ class _Endpoint:
         self.host, self.port = parts.hostname, parts.port or (443 if self.https else 80)
         self.base = parts.path.rstrip("/")
         self.timeout = timeout
+        # Once for the run, before the trace's clock starts: loading the CA certificates takes milliseconds (tens of them
+        # when a burst does it at once), and per request it counted as the router's time to first token.
+        self.context = ssl.create_default_context() if self.https else None
 
     def connect(self) -> http.client.HTTPConnection:
         if self.https:
-            return http.client.HTTPSConnection(self.host, self.port, timeout=self.timeout, context=ssl.create_default_context())
+            return http.client.HTTPSConnection(self.host, self.port, timeout=self.timeout, context=self.context)
         return http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
 
 
