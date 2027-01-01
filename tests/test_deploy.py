@@ -374,13 +374,14 @@ class ScriptTests(unittest.TestCase):
                     server = json.loads(out.stdout)["model_server"]
                     self.assertEqual((server["render_cpu"], server["replicas"]), (recorded, 4))
 
-    def deploy_servers(self, folder: str, ready: str) -> tuple[subprocess.CompletedProcess, str]:
-        """deploy-servers.sh 4 against a kubectl that logs its arguments and reports these ready flags, one per pod."""
+    def deploy_servers(self, folder: str, ready: str, first: str = "") -> tuple[subprocess.CompletedProcess, str]:
+        """deploy-servers.sh 4 against a kubectl that logs its arguments and reports these ready flags, one per pod;
+        first is a case of its own to try before those, as `pattern) commands ;;`."""
         import os
         import sys
         log = Path(folder, "calls")
         log.write_text("")
-        env = self.fake_commands(folder, kubectl=f'echo "$*" >> "{log}"\ncase "$*" in *current-context) echo kind-irb ;; '
+        env = self.fake_commands(folder, kubectl=f'echo "$*" >> "{log}"\ncase "$*" in {first} *current-context) echo kind-irb ;; '
                                                  f'*"jsonpath={{range"*) printf "{ready}" ;; "apply -f -") cat >/dev/null ;; esac\n',
                                  envsubst="exec cat\n", python3=f'exec "{sys.executable}" "$@"\n')
         env["PYTHONPATH"] = os.pathsep.join(p for p in sys.path if p)
@@ -398,6 +399,18 @@ class ScriptTests(unittest.TestCase):
             delete = next(c for c in calls.splitlines() if "delete deployment sim" in c)
             self.assertIn("--cascade=foreground", delete)
             self.assertIn("--wait=true", delete)
+
+    def test_old_model_servers_that_could_not_be_deleted_stop_the_deployment(self):
+        # The delete's failure was thrown away with its message. The Deployment then stayed, the apply changed nothing, and
+        # the script said "model servers ready" of the last router's pods, with that router's prompts in their caches.
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            out, calls = self.deploy_servers(d, "true\\n" * 4, first='*"delete deployment sim"*) echo "error: the server was unable to answer" >&2; exit 1 ;;')
+            self.assertNotEqual(out.returncode, 0)
+            self.assertNotIn("model servers ready", out.stdout)
+            self.assertIn("the server was unable to answer", out.stderr)
+            self.assertNotIn("apply", calls)
+            self.assertIn("--ignore-not-found", next(c for c in calls.splitlines() if "delete deployment sim" in c))  # the first time is no failure
 
     def test_no_ready_model_server_is_reported(self):
         # `grep -c` prints 0 and exits 1 when nothing matches: under set -e the script ended there without a word.
