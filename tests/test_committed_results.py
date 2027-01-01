@@ -687,6 +687,10 @@ class OneOffHeavyResultsTests(_OneRunDataset, unittest.TestCase):
                     self.assertIn(("TTFT p99", winner, base), self.found)
         p99 = {p.a: p.a_better, p.b: p.b_better} if (p := next(p for p in pairs(self.runs) if p.metric == "TTFT p99" and {p.a, p.b} == {"router-default", "load-aware"})) else {}
         self.assertEqual(p99["router-default"], 7)                                   # "seven of eight"
+        readme = " ".join((ROOT / "README.md").read_text().split())                  # so neither "everywhere" nor "on every latency"
+        self.assertNotIn("the three rescaled routers beat it everywhere", readme)
+        self.assertNotIn("still beat round-robin and load-aware on every latency", readme)
+        self.assertIn("| Done: the rescaled routers still beat round-robin and load-aware on median and p95 in every run, eight runs |", readme)
         for metric in ("TTFT p95", "TTFT p99"):
             self.assertIn((metric, "load-aware", "round-robin"), self.found)
         wins = {p.metric: {p.a: p.a_better, p.b: p.b_better} for p in pairs(self.runs) if {p.a, p.b} == {"round-robin", "load-aware"}}

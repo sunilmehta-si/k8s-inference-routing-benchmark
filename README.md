@@ -329,7 +329,7 @@ Medians:
   round-robin's median and 22 to 32% off its p99. The gain is the load scoring, not the cache: with
   one-off prompts of 400 to 1,500 words, which pod is a little less busy decides the wait.
 - **The queue-based load scorer beat round-robin only in the tail** (p95 and p99 in every run, the median in five
-  of eight), and the three rescaled routers beat it everywhere.
+  of eight), and the three rescaled routers beat it on median and p95 in every run.
 - **Prefix scoring alone costs spread, not time.** Prefix-only routing was less evenly loaded than round-robin and
   load-aware in every run (0.85) but no slower than either in any way that held: with nothing to find, the prefix
   scorer's ties fall to the picker's rotation, which is round-robin.
@@ -559,7 +559,7 @@ why, and checks that the kind node image is one the pinned kind release built. C
 | The prefix and in-flight weights around `prefix-active` | Done: prefix 2 gives the most hits and the best tail, eight runs |
 | `prefix-active-p2` and `router-default` in the same run | Done: not reliably different on latency or hits; p2 spreads the work better in seven of eight |
 | The same trace on eight pods | Done: the pile-up grows with the pool; `prefix-active` stays even, eight runs |
-| A control trace where almost nothing repeats (`one-off-heavy`) | Done: the rescaled routers still beat round-robin and load-aware on every latency, eight runs |
+| A control trace where almost nothing repeats (`one-off-heavy`) | Done: the rescaled routers still beat round-robin and load-aware on median and p95 in every run, eight runs |
 | Precise prefix-cache scoring (the endpoint picker reading the pods' KV-cache events) | Done: two to three more points of cache hits and a better tail in every pair, for a tokenizer round trip at the median; eight runs |
 | Speculative indexing on the precise index | Done: a small gain in seven of eight runs; the remaining median cost is the tokenizer round trip |
 | The real cache picture on the best approximate router (`prefix-active-p2`) | Done: no hits gain at prefix weight 2, a better tail in every run, the median cost again; eight runs |
