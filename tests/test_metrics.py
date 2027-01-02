@@ -51,6 +51,19 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(metrics.summarize(rs)["throughput"]["output_tokens_per_s"], 25.0)
 
 
+    def test_time_per_output_token_divides_by_tokens_not_by_chunks(self):
+        # 40 tokens that came in 10 chunks over 1.95 s after the first: 50 ms a token, and the report's "Time per output
+        # token" said 217, the time per chunk.
+        r = result(ttft=0.05, e2e=2.0, chunks=10)
+        r.completion_tokens = 40
+        self.assertEqual(metrics.summarize([r])["tpot_ms"]["p50"], 50.0)
+        r.completion_tokens = None                                      # no usage from the server: the chunks stand in
+        self.assertEqual(metrics.summarize([r])["tpot_ms"]["p50"], 216.7)
+        one = result(chunks=1)                                          # all of it in one chunk: nothing to time
+        one.completion_tokens = 40
+        self.assertIsNone(metrics.summarize([one])["tpot_ms"]["p50"])
+
+
 class PromTextTests(unittest.TestCase):
     TEXT = """# HELP vllm:prefix_cache_hits_total Prefix cache hits
 # TYPE vllm:prefix_cache_hits_total counter
