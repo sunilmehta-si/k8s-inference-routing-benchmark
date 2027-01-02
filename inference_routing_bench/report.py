@@ -67,7 +67,9 @@ def markdown(runs: list[dict], title: str | None = None) -> str:
     first = runs[0]
     summary = first["summary"]
     repeats = sorted({len(rs) for _, rs in groups})
-    pods = {(r.get("cluster") or {}).get("model_server", {}).get("replicas") for r in runs} - {None}
+    # --cluster stores any description of the servers; only one that is an object can say how many pods there were.
+    servers = [(r.get("cluster") or {}).get("model_server") for r in runs]
+    pods = {s["replicas"] for s in servers if isinstance(s, dict) and isinstance(s.get("replicas"), int)}
     where = f" on {pods.pop()} simulated vLLM pods" if len(pods) == 1 else ""
     lines = [f"## {title or first['trace']['name']}: {first['trace']['requests']:,} requests{where}, TTFT objective {summary['ttft_slo_ms']:,} ms", ""]
     if repeats != [1]:

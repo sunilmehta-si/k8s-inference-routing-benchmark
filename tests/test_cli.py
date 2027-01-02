@@ -126,6 +126,25 @@ class CliTests(unittest.TestCase):
         other.write_text(json.dumps({**good, "mode": "b", "cluster": None, "pods": None, "replay": None}))    # not recorded
         self.assertEqual(quiet(["report", str(path), str(other)])[0], 0)
 
+    def test_a_cluster_described_in_other_words_can_be_reported(self):
+        # --cluster takes any JSON object and stores it. One whose model_server is a sentence, or whose router is an
+        # object, was accepted by irb run and then a traceback from every report of the finished run.
+        path, other, cluster = self.d / "a.json", self.d / "b.json", self.d / "cluster.json"
+        for described in ({"model_server": "vLLM 0.34 on four H100"}, {"model_server": None},
+                          {"router": {"name": "envoy", "version": "1.40"}}):
+            cluster.write_text(json.dumps(described))
+            quiet(["run", "--url", self.url, "--model", "m", "--trace", str(self.trace), "--mode", "a", "--speedup", "8",
+                   "--cluster", str(cluster), "-o", str(path)])
+            run = json.loads(path.read_text())
+            other.write_text(json.dumps({**run, "mode": "b"}))
+            for command in (["report"], ["compare"], ["chart", "--title", "t", "-o", str(self.d / "c.svg")]):
+                with self.subTest(cluster=described, command=command[0]):
+                    self.assertEqual(quiet([command[0], str(path), str(other), *command[1:]])[0], 0)
+        other.write_text(json.dumps({**run, "mode": "b", "cluster": {"router": {"name": "envoy", "version": "1.41"}}}))
+        code, _, err = quiet(["report", str(path), str(other)])                            # still two different releases
+        self.assertEqual(code, 2)
+        self.assertIn("different llm-d Router releases", err)
+
     def test_repeats_of_a_router_are_reported_as_median_and_range(self):
         paths = []
         for n, (p50, p95) in enumerate([(100.0, 700.0), (140.0, 900.0), (120.0, 650.0)], start=1):
