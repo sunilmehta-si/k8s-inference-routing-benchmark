@@ -174,6 +174,11 @@ class CliTests(unittest.TestCase):
         self.assertTrue(errors.endswith("| 0 | 0 |"), errors)                              # no (0–0), and a tie isn't bold
         p99 = next(line for line in out.splitlines() if line.startswith("| TTFT p99"))
         self.assertNotIn("**", p99)
+        tied = json.loads(json.dumps(other))                                               # 90.2 ms reads 90, like pa's
+        tied["mode"], tied["summary"]["ttft_ms"]["p50"] = "pq", 90.2
+        (self.d / "pq-r1.json").write_text(json.dumps(tied))
+        _, out, _ = quiet(["report", *map(str, paths), str(self.d / "pa-r1.json"), str(self.d / "pq-r1.json")])
+        self.assertIn("| 120 <sub>(100–140)</sub> | **90** | **90** |", out)               # a tie for best bolds both
         code, out, _ = quiet(["compare", *map(str, paths), str(self.d / "pa-r1.json")])
         self.assertEqual(code, 0)
         self.assertIn("| TTFT p50 | rr vs pa | rr 0, pa 1 of 1 | 0 | – |", out)   # one shared run holds nothing

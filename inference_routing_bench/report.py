@@ -1,5 +1,5 @@
-"""Markdown comparison of router runs on the same trace: one column per router, best value in bold, and no bold
-where the best is a tie at the precision shown.
+"""Markdown comparison of router runs on the same trace: one column per router, best value in bold. Routers that tie for
+the best at the precision shown are all bold, and none is where every router reads the same.
 
 With several repeats of a router, each cell is the median across them with the range beside it, and the best value
 is picked by median: one run on a shared CI machine is an anecdote, the spread says how much to trust a difference.
