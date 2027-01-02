@@ -32,7 +32,9 @@ def summarize(results: list[Result], ttft_slo_s: float = 1.0) -> dict:
     ok = [r for r in results if r.ok]
     ttft = [r.ttft_s for r in ok]
     e2e = [r.e2e_s for r in ok]
-    tpot = [(r.e2e_s - r.ttft_s) / (r.output_chunks - 1) for r in ok if r.output_chunks > 1]
+    # Per token the server counted, like the throughput below: a chunk can carry several. An answer in one chunk has no
+    # time between tokens to measure.
+    tpot = [(r.e2e_s - r.ttft_s) / (max(r.completion_tokens or r.output_chunks, r.output_chunks) - 1) for r in ok if r.output_chunks > 1]
     span = max((r.scheduled_s + r.lateness_s + (r.e2e_s or 0) for r in results), default=0.0) - min(
         (r.scheduled_s + r.lateness_s for r in results), default=0.0)
     slo_ms = round(ttft_slo_s * 1000, 3)

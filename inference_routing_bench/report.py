@@ -1,5 +1,5 @@
-"""Markdown comparison of router runs on the same trace: one column per router, best value in bold, and no bold
-where the best is a tie at the precision shown.
+"""Markdown comparison of router runs on the same trace: one column per router, best value in bold. Routers that tie for
+the best at the precision shown are all bold, and none is where every router reads the same.
 
 With several repeats of a router, each cell is the median across them with the range beside it, and the best value
 is picked by median: one run on a shared CI machine is an anecdote, the spread says how much to trust a difference.
@@ -67,7 +67,9 @@ def markdown(runs: list[dict], title: str | None = None) -> str:
     first = runs[0]
     summary = first["summary"]
     repeats = sorted({len(rs) for _, rs in groups})
-    pods = {(r.get("cluster") or {}).get("model_server", {}).get("replicas") for r in runs} - {None}
+    # --cluster stores any description of the servers; only one that is an object can say how many pods there were.
+    servers = [(r.get("cluster") or {}).get("model_server") for r in runs]
+    pods = {s["replicas"] for s in servers if isinstance(s, dict) and isinstance(s.get("replicas"), int)}
     where = f" on {pods.pop()} simulated vLLM pods" if len(pods) == 1 else ""
     lines = [f"## {title or first['trace']['name']}: {first['trace']['requests']:,} requests{where}, TTFT objective {summary['ttft_slo_ms']:,} ms", ""]
     if repeats != [1]:

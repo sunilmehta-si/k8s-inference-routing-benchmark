@@ -98,7 +98,8 @@ def comparable(runs: list[dict]) -> None:
         raise ResultsError("the results were scored against different TTFT objectives: "
                            + ", ".join(f"{o} ms" for o in sorted(objectives, key=str)))
     # The routers compared are scoring configurations of one llm-d Router release; another release is another router.
-    releases = {(r.get("cluster") or {}).get("router") for r in runs} - {None}
+    # Written down by whoever ran it (--cluster), a release may be an object rather than a name.
+    releases = {v if isinstance(v, str) else json.dumps(v, sort_keys=True) for r in runs if (v := (r.get("cluster") or {}).get("router")) is not None}
     if len(releases) > 1:
         raise ResultsError("the results ran different llm-d Router releases: " + ", ".join(sorted(releases)))
     keys = [(r["mode"], r.get("repeat", 1)) for r in runs]

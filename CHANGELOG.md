@@ -97,6 +97,12 @@ All notable changes to this project. The format follows [Keep a Changelog](https
   not 650 to 720; of the three prefix routers in the load-weight run only `prefix-load-2x` beat both baselines' median
   in every run; on the control the rescaled routers won the median and p95 in every run, not every latency; and the
   methodology names the datasets that came from several CI runs.
+- **Time per output token is per token.** It was divided by stream chunks, and a chunk can carry several tokens: 40 tokens
+  in 10 chunks read 217 ms each where it was 50. The committed results hold summaries, not single requests, so their
+  figures stay as they were measured.
+- `irb report`, `compare` and `chart` take any `--cluster` description that `irb run` stores. One whose `model_server` is
+  a sentence, or whose `router` is an object, ended in a traceback after the run.
+- The docstring of the report says which tied values are bold.
 
 ### Tests
 - The README's traces table (rates, 40 documents, 94% one-off, 3% shared) and the methodology's workload numbers are
